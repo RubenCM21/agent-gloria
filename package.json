@@ -3,11 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Prototipo académico del agente comercial B2B de Gloria: ERP/CRM simulados, Groq, Vercel y Supabase PostgreSQL.",
+  "description": "Prototipo académico UNI GE703: Centro de Operaciones SIE para Gloria (agentes A0–A10) y demo comercial anterior. Vercel, PostgreSQL y DeepSeek/Groq.",
   "scripts": {
     "test": "node --test --import ./tests/entorno.mjs tests/*.test.js",
-    "check": "node --check public/app.js && node --check public/recorrido-ui.js && node --check api/chat.js && node --check api/action.js && node --check api/gestion.js && node --check api/recorrido.js && node --check lib/service.js && node --check lib/recorrido.js && node --check lib/recorrido-db.js && node --check lib/caso-pc4.js && node --check lib/transporte.js",
-    "dev": "npx vercel dev"
+    "check": "node scripts/check.mjs",
+    "dev": "npx vercel dev",
+    "local": "node scripts/dev-server.mjs"
   },
   "engines": {
     "node": ">=20"

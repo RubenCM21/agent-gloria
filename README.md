@@ -1,3 +1,11 @@
+# Centro SIE: agentes A0 a A10 (PC4)
+
+La página principal (`/`) es ahora el **Centro SIE**: un solo panel con los once agentes, desde el pedido hasta la conciliación del cobro. Cómo ejecutarlo, publicarlo y probarlo: **[GUIA_CENTRO_SIE.md](GUIA_CENTRO_SIE.md)**.
+
+La demostración comercial descrita abajo se mantiene en `/clasico.html` (los enlaces con `?escenario=` siguen funcionando).
+
+---
+
 # Agente Comercial Gloria — PC3 y PC4 SIE (UNI)
 
 Prototipo académico **independiente del proyecto previo**. Asesor B2B de productos lácteos, diseñado para **Comercial La Alameda S.A.C.** y clientes mayoristas/distribuidores.

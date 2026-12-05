@@ -1,0 +1,97 @@
+// API del Centro de Operaciones SIE. Una sola función: lectura de la vista, acciones, chat y laboratorios.
+import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
+import {estadoInicial,ESCENARIOS} from '../lib/sie/maestro.js';
+import {ejecutar} from '../lib/sie/motor.js';
+import {ROLES} from '../lib/sie/base.js';
+import {conSesion} from '../lib/sie/persistencia.js';
+import {vista} from '../lib/sie/vista.js';
+import {interpretarTurno,atender} from '../lib/sie/conversacion.js';
+import {avisarCliente} from '../lib/sie/avisos.js';
+import {redactarResumen,hechosDelCaso} from '../lib/sie/ia.js';
+import {genealogia} from '../lib/sie/planta.js';
+import {simularRuta} from '../lib/sie/logistica.js';
+import {conciliarBanco,cotejo} from '../lib/sie/finanzas.js';
+
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const rolValido=r=>ROLES[r]?r:'ejecutivo';
+
+// Laboratorios: cálculos puros sobre datos escritos por el usuario; no cambian el estado del caso.
+const LABORATORIOS={
+  ruta:p=>simularRuta(p),
+  cotejo:p=>{
+    const n=k=>{const v=Number(p[k]);if(!Number.isFinite(v)||v<0)falla(`Dato inválido: ${k}.`);return v;};
+    return cotejo({cantidadOC:n('cantidadOC'),precioOC:n('precioOC'),recibida:n('recibida'),facturada:n('facturada'),precioFactura:n('precioFactura')});
+  },
+  banco:p=>{
+    const limpiar=(lista,nombre)=>{
+      if(!Array.isArray(lista)||lista.length>200)falla(`${nombre}: envía hasta 200 movimientos.`);
+      return lista.map(m=>{
+        const importe=Number(m.importe);
+        if(!m.ref||!Number.isFinite(importe)||!/^\d{4}-\d{2}-\d{2}$/.test(m.fecha||''))falla(`${nombre}: cada fila necesita referencia, fecha (AAAA-MM-DD) e importe.`);
+        return {ref:String(m.ref).slice(0,40),fecha:m.fecha,importe,tipo:m.tipo==='EGRESO'?'EGRESO':'INGRESO',cuenta:String(m.cuenta||'BCP-SOLES-001').slice(0,30),moneda:String(m.moneda||'PEN').slice(0,3)};
+      });
+    };
+    return conciliarBanco(limpiar(p.erp,'ERP'),limpiar(p.banco,'Banco'),{toleranciaImporte:Number(p.toleranciaImporte)||0,toleranciaDias:p.toleranciaDias===undefined?2:Number(p.toleranciaDias)});
+  }
+};
+
+export default async function handler(req,res){
+  try{
+    metodo(req,['GET','POST']);
+    const sesion=req.headers['x-demo-session'];
+    if(typeof sesion!=='string'||!UUID.test(sesion))falla('Sesión ausente o inválida. Recarga la página.',400);
+    if(req.method==='GET'){
+      const rol=rolValido(req.query?.rol||new URL(req.url,'http://x').searchParams.get('rol'));
+      const salida=await conSesion(sesion,s=>({salida:vista(s,rol)}));
+      return respuesta(res,200,{ok:true,vista:salida});
+    }
+    const cuerpo=typeof req.body==='string'?JSON.parse(req.body||'{}'):req.body||{};
+    const {accion,params={},idem=null}=cuerpo,rol=rolValido(cuerpo.rol);
+    if(typeof accion!=='string')falla('Falta la acción.');
+    if(JSON.stringify(cuerpo).length>60000)falla('Solicitud demasiado grande.',413);
+
+    if(accion==='reiniciar'){
+      const escenario=ESCENARIOS[params.escenario]?params.escenario:'faltante';
+      const salida=await conSesion(sesion,()=>{const s=estadoInicial(escenario);return {estado:s,salida:vista(s,rol)};});
+      return respuesta(res,200,{ok:true,vista:salida});
+    }
+    if(accion==='chat'){
+      const mensaje=typeof params.mensaje==='string'?params.mensaje.trim():'';
+      if(!mensaje||mensaje.length>600)falla('Escribe un mensaje de hasta 600 caracteres.');
+      // La llamada a la IA se hace fuera de la transacción; las reglas se aplican sobre el estado vigente.
+      const previo=await conSesion(sesion,s=>({salida:s}));
+      const turno=await interpretarTurno(previo,mensaje);
+      const salida=await conSesion(sesion,s=>{const r=atender(s,mensaje,turno);return {estado:r.estado,salida:{vista:vista(r.estado,rol),respuesta:r.respuesta}};});
+      return respuesta(res,200,{ok:true,...salida});
+    }
+    if(accion==='resumen_ia'){
+      const hechos=await conSesion(sesion,s=>{
+        const c=s.casos.find(x=>x.id===params.caso)||s.casos.at(-1);
+        return {salida:c?hechosDelCaso(s,c):null};
+      });
+      if(!hechos)falla('Aún no hay un caso que resumir.');
+      return respuesta(res,200,{ok:true,resumen:{...await redactarResumen(hechos),hechos}});
+    }
+    if(accion==='genealogia'){
+      const salida=await conSesion(sesion,s=>({salida:genealogia(s,params.lote)}));
+      return respuesta(res,200,{ok:true,resultado:salida});
+    }
+    if(accion.startsWith('lab_')){
+      const lab=LABORATORIOS[accion.slice(4)];
+      if(!lab)falla('Laboratorio desconocido.');
+      return respuesta(res,200,{ok:true,resultado:lab(params)});
+    }
+
+    const salida=await conSesion(sesion,s=>{
+      const r=ejecutar(s,{accion,params,rol,idem});
+      if(r.ok&&rol!=='cliente'&&!r.pendiente&&!r.duplicado)avisarCliente(s,r.estado);
+      return {estado:r.estado,salida:{ok:r.ok,error:r.error,regla:r.regla,mensaje:r.mensaje,pendiente:r.pendiente,duplicado:r.duplicado,reintentos:r.reintentos||undefined,
+        resultado:accion==='enviar_solicitud'?r.resultado:undefined,vista:vista(r.estado,rol)}};
+    });
+    respuesta(res,200,salida);
+  }catch(err){
+    if(err?.name==='ReglaError')return respuesta(res,err.status||400,{ok:false,error:err.message,regla:err.regla});
+    if(err instanceof SyntaxError)return respuesta(res,400,{ok:false,error:'Solicitud mal formada.'});
+    errorJson(res,err);
+  }
+}
