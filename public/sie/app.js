@@ -13,7 +13,7 @@ const uuid=()=>crypto.randomUUID?.()??'10000000-1000-4000-8000-100000000000'.rep
 const guardado={leer(k){try{return localStorage.getItem(k);}catch{return null;}},escribir(k,v){try{localStorage.setItem(k,v);}catch{/* navegación privada: solo dura la pestaña */}}};
 const sesion=guardado.leer('sie-sesion')||uuid();guardado.escribir('sie-sesion',sesion);
 
-const S={v:null,ocupado:false,ultimo:null,chatAbierto:false,menu:false,vistosChat:0,offset:0,reproducir:false,diferida:null,ultimaInterna:'#/',
+const S={v:null,ocupado:false,ultimo:null,chatAbierto:false,menu:false,vistosChat:0,offset:0,reproducir:false,velocidad:12,diferida:null,ultimaInterna:'#/',
   ui:{caso:null,etapa:'',genealogia:null,resumen:null,resumiendo:false,filtroAgente:'',filtroNivel:'',filtroCaso:'',todo:false,actuar:guardado.leer('sie-actuar')||'',lab:{}}};
 
 const ruta=()=>{const [nombre='',param=null]=location.hash.replace(/^#\/?/,'').split('/');return {nombre:nombre||'torre',param};};
@@ -75,7 +75,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(S.diferida&&!enFormu
 setInterval(sondear,4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sondear();});
 
-// «Reproducir»: avanza un día cada 12 s, pero espera a que el camión llegue de verdad y a que una persona resuelva sus controles.
+// «Reproducir»: avanza un día cada 12, 6 o 3 s según la velocidad, pero espera a que el camión llegue de verdad y a que una persona resuelva sus controles.
 function enRuta(v){return (v.viajes||[]).length>0||(v.casos||[]).some(c=>(c.entregas||[]).some(e=>e.estado==='EN_RUTA'));}
 function motivoPausa(v){
   if(v.aprobaciones?.length)return 'Pausado: espera una decisión';
@@ -83,10 +83,13 @@ function motivoPausa(v){
   if(!(v.casos||[]).some(c=>c.estado==='ABIERTO'))return 'Sin pedidos abiertos';
   return '';
 }
+let transcurrido=0;
 setInterval(async()=>{
   if(!S.reproducir||!S.v||S.ocupado||document.hidden||el.hoja.open||motivoPausa(S.v))return;
+  if(++transcurrido<S.velocidad)return;
+  transcurrido=0;
   await accionar('avanzar',{dias:1},'sistema',{mensaje:false});
-},12000);
+},1000);
 function ocupar(si){S.ocupado=si;document.body.classList.toggle('ocupado',si);}
 
 async function accionar(accion,params={},rol='ejecutivo',{idem=uuid(),mensaje=true}={}){
@@ -160,7 +163,8 @@ function pintarCabecera(){
     <div class="reloj">${icono('reloj')}<span><strong>${fecha(v.hoy)}</strong> <small title="Fecha simulada">${dplus(v.d0,v.hoy)}</small></span>
       <button class="boton suave chico" data-avanzar="dia">+1 día</button>
       ${cli?'':`<button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button>`}
-      <button class="boton chico ${S.reproducir?'':'suave'}" data-reproducir aria-pressed="${S.reproducir}" title="Avanza un día cada 12 segundos y se detiene si una persona debe decidir">${icono(S.reproducir?'pausa':'jugar')}${S.reproducir?'Pausar':'Reproducir'}</button>
+      <button class="boton chico ${S.reproducir?'':'suave'}" data-reproducir aria-pressed="${S.reproducir}" title="Avanza un día cada ${S.velocidad} segundos y se detiene si una persona debe decidir">${icono(S.reproducir?'pausa':'jugar')}${S.reproducir?'Pausar':'Reproducir'}</button>
+      ${cli?'':`<select class="velocidad" data-velocidad aria-label="Velocidad del reloj">${[[12,'×1'],[6,'×2'],[3,'×4']].map(([s,t])=>`<option value="${s}" ${s===S.velocidad?'selected':''}>${t}</option>`).join('')}</select><button class="boton suave chico" data-puntos title="Guardar el estado y volver a él después">Puntos${v.puntos?.length?` <small>${v.puntos.length}</small>`:''}</button>`}
       ${pausa?`<small class="pausa">${esc(pausa)}</small>`:''}</div>
     <span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
     <label class="campo-cab">Escenario<select data-escenario-sel>${Object.entries(v.escenarios).map(([k,e])=>`<option value="${k}" ${k===v.escenario?'selected':''}>${esc(e.corto||e.nombre)}</option>`).join('')}</select></label>
@@ -278,6 +282,13 @@ function hojaTarea(t){
     ${selectorRol(t.rol)}`,`<button class="boton">${VERBOS[t.accion]||'Registrar'}</button>`)}</form>`);
   el.hoja.querySelector('button:not([data-cerrar]):not(.cerrar)').focus();
 }
+function hojaPuntos(){
+  const ps=S.v.puntos||[];
+  abrirHoja(`<div class="visor"><header><h2 id="hojaTitulo">Puntos del reloj</h2><button type="button" class="cerrar" data-cerrar aria-label="Cerrar">${icono('cerrar')}</button></header>
+    <div class="hoja-cuerpo"><label>Nombre<input id="punto-nombre" maxlength="60" placeholder="Ej.: Antes de aprobar el descuento"></label>
+    <button type="button" class="boton" data-punto-guardar>Guardar el estado de ${fecha(S.v.hoy)}</button>
+    ${ps.length?`<h3>Guardados</h3><ul class="puntos">${[...ps].reverse().map(p=>`<li><div><strong>${esc(p.nombre)}</strong><small>${fecha(p.hoy)} · ${dplus(S.v.d0,p.hoy)} · ${p.eventos} registros</small></div><button type="button" class="boton suave chico" data-punto-volver="${esc(p.id)}">Volver aquí</button></li>`).join('')}</ul>`:'<p class="vacio">Todavía no hay puntos. Guarda uno antes de una decisión para repetirla.</p>'}</div></div>`);
+}
 function hojaLote(id){
   const control=S.v.aprobaciones.find(x=>x.tipo==='LOTE'&&x.ref===id);
   if(control)return hojaDecision(control.id);
@@ -377,6 +388,9 @@ document.addEventListener('click',async e=>{
   if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};return pintarContenido();}
   if(d.etapa!==undefined){S.ui.etapa=S.ui.etapa===d.etapa?'':d.etapa;return pintarContenido();}
   if(d.verCaso){S.ui.caso=d.verCaso;location.hash='#/';return pintarContenido();}
+  if(d.puntos!==undefined)return hojaPuntos();
+  if(d.puntoGuardar!==undefined){const r=await accionar('punto_guardar',{nombre:document.querySelector('#punto-nombre')?.value||''},'sistema',{mensaje:false});if(r?.ok)hojaPuntos();return;}
+  if(d.puntoVolver){const r=await accionar('punto_volver',{punto:d.puntoVolver},'sistema',{mensaje:false});if(r?.ok){cerrarHoja();avisar(`De vuelta al ${fecha(S.v.hoy)}.`,'info');}return;}
   if(d.simular){const r=await accionar('simular',{agente:d.simular},'sistema',{mensaje:false});if(r?.ok&&r.resultado)avisar(r.resultado.aplicado?`${r.resultado.id}: ${r.resultado.titulo}`:r.resultado.mensaje,'aviso');return;}
   if(d.doc){const x=S.v.docs?.find(k=>k.id===d.doc);if(x)abrirHoja(visorDocumento(S.v,x));return;}
   if(d.sistema)return accionar('sistema',{sistema:d.sistema,activo:d.valor==='true'},'sistema');
@@ -391,7 +405,7 @@ document.addEventListener('click',async e=>{
   }
   if(d.tarea)return hojaTarea(S.v.tareas.find(t=>t.id===d.tarea));
   if(d.lote)return hojaLote(d.lote);
-  if(d.reproducir!==undefined){S.reproducir=!S.reproducir;pintarCabecera();return avisar(S.reproducir?'Reproduciendo: un día cada 12 segundos. Se detiene si una persona debe decidir.':'Reproducción en pausa.','info');}
+  if(d.reproducir!==undefined){S.reproducir=!S.reproducir;pintarCabecera();return avisar(S.reproducir?`Reproduciendo: un día cada ${S.velocidad} segundos. Se detiene si una persona debe decidir.`:'Reproducción en pausa.','info');}
   if(d.cerrarOt)return accionar('cerrar_ot',{ot:d.cerrarOt},quien('mantenimiento'));
   if(d.falla){
     const forma=el.main.querySelector('#forma-falla');
@@ -415,6 +429,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.matches('[data-escenario-sel]')){const k=t.value;t.value=S.v.escenario;return reiniciar(k);}
+  if(t.matches('[data-velocidad]')){S.velocidad=Number(t.value)||12;transcurrido=0;pintarCabecera();return;}
   if(t.matches('[data-actuar]')){S.ui.actuar=t.value;guardado.escribir('sie-actuar',t.value);pintarCabecera();if(t.value)avisar(`Ahora actúas como ${S.v.roles[t.value]}. El sistema aplicará sus permisos.`,'info');return;}
   if(t.matches('[data-caso]')){S.ui.caso=t.value;S.ui.etapa='';return pintarContenido();}
   if(t.matches('[data-filtro]')){S.ui[t.dataset.filtro]=t.value;return pintarContenido();}
