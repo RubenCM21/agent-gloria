@@ -1,5 +1,5 @@
 // Ayudas compartidas por las vistas.
-import {esc,num,fecha,dplus,suma,estado,icono} from './ui.js';
+import {esc,num,fecha,dplus,suma,estado,icono,soles,tabla} from './ui.js';
 
 export const corto=(v,id)=>v.nombres?.[id]||v.productos.find(p=>p.id===id)?.corto||id;
 export const lineas=(v,l)=>(l||[]).map(x=>`${num(x.cajas)} ${corto(v,x.producto)}`).join(' + ')||'—';
@@ -37,4 +37,20 @@ export const listaExternos=(v,{agente=null,vacio='No se espera ningún dato de a
   return l.length?`<ul class="pendientes externos">${l.map(t=>`<li class="${t.bloqueo?'bloqueada':t.prioridad}"><div><p class="pendiente-titulo">${esc(t.titulo)}</p>
     <p class="pendiente-meta"><span class="chip-externo">Dato externo</span> ${chipAgente(v,t.agente)} Lo aporta <strong>${esc(rol(v,t.rol))}</strong>${t.caso?`, ${esc(t.caso)}`:''}. ${esc(t.bloqueo||t.detalle)}</p></div>
     <button class="boton suave" data-tarea="${esc(t.id)}">${esc(t.accion==='cobrar'?'Registrar depósito':t.accion==='aceptar_alternativa'?'Elegir':t.accion==='responder_cambio'?'Responder':'Registrar')}</button></li>`).join('')}</ul>`:`<p class="vacio">${esc(vacio)}</p>`;
+};
+
+// Evaluación del descuento: quién es el cliente, cuántos puntos tiene por criterio, hasta dónde puede llegar y qué margen deja.
+export const fichaDescuento=(v,ev,q)=>{
+  const aplicado=q?.descuento??ev.aplicado,r=q?.rentabilidad;
+  const criterios=ev.criterios.map(c=>[esc(c.nombre),esc(c.detalle),`${c.puntos} de ${c.max}`]);
+  criterios.push([`<strong>Total</strong>`,`Descuento comercial ${ev.descuentoComercial} %`,`<strong>${ev.puntos} de 100</strong>`]);
+  const productos=ev.productos.map(p=>{const l=q?.lineas.find(x=>x.producto===p.producto);
+    return [esc(corto(v,p.producto)),num(p.cajas),`${p.margenOriginal} %`,l?`${l.margen} %`:'—',`${p.margenMinimo} %`,`${p.maximo} %`];});
+  return `<div class="ficha-desc">
+    <dl class="hoja-datos"><div><dt>Cliente</dt><dd>${esc(nombreCliente(v,ev.cliente))}</dd></div><div><dt>Segmento</dt><dd>${esc(ev.segmento)}</dd></div>
+      <div><dt>Pedido</dt><dd>${esc(frase(v,ev.productos))}</dd></div>
+      <div><dt>Pidió</dt><dd>${ev.solicitado!=null?`${ev.solicitado} %`:'—'}</dd></div><div><dt>Aplicado</dt><dd>${aplicado} %</dd></div><div><dt>Máximo permitido</dt><dd>${ev.maximoPermitido} %</dd></div></dl>
+    ${tabla([{t:'Criterio'},{t:'Lo que se midió'},{t:'Puntos',n:1}],criterios)}
+    ${tabla([{t:'Producto'},{t:'Cajas',n:1},{t:'Margen sin desc.',n:1},{t:'Margen con desc.',n:1},{t:'Mínimo',n:1},{t:'Desc. máx.',n:1}],productos)}
+    ${r?`<p class="nota">Rentabilidad estimada: utilidad ${soles(r.utilidad)} sobre ventas de ${soles(r.venta)} (${r.pct} %). Política ${esc(ev.politica)}.</p>`:''}</div>`;
 };

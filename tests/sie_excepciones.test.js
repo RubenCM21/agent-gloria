@@ -45,11 +45,12 @@ test('Fechas: no se acepta el mismo día, el domingo ni un feriado',()=>{
   assert.ok(w.s.eventos.some(e=>e.nivel==='bloquea'),'Queda constancia del bloqueo');
 });
 
-test('Descuento: fuera de política se rechaza y bajo margen no se aplica; permisos por rol',()=>{
+test('Descuento: el cliente recibe contraoferta, el ejecutivo no puede pasar el máximo calculado y cada rol tiene su permiso',()=>{
   const w=mundo('normal');
   const r=w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:20}],fecha:w.d(3),descuento:15},'cliente');
-  assert.match(r.resultado.aviso,/fuera de política/);
-  assert.equal(w.caso().cotizacion.descuento,5);
+  assert.match(r.resultado.aviso,/puedo ofrecerte/);
+  const q=w.caso().cotizacion;
+  assert.ok(q.contraoferta&&q.solicitado===15&&q.descuento<=q.evaluacion.maximoPermitido,'Se ofrece el máximo permitido, nunca más');
   w.falla('recotizar',{descuento:12},'ejecutivo',/fuera de política/);
   w.falla('facturar',{entrega:1},'ejecutivo',/no puede/);
   w.falla('decidir_lote',{lote:'LT-UHT-1113',decision:'LIBERAR'},'almacen',/Calidad/);

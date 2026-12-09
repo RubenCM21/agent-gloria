@@ -892,3 +892,13 @@ body.modo-cliente .cab-sim .vivo{order:0;margin-left:0}
   .cifras[data-n="9"],.cifras[data-n="10"],.cifras[data-n="12"]{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 @media (max-width:1099px){.cifras[data-n]>div:nth-child(2n+1){border-left:0}}
+
+/* ---------- Ficha de evaluación del descuento ---------- */
+.ficha-desc{display:grid;gap:12px}
+.ficha-desc .hoja-datos{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ficha-det{border:1px solid var(--borde);border-radius:12px;padding:10px 14px;background:#fff}
+.ficha-det>summary{cursor:pointer;font-weight:650;color:#0f2763}
+.ficha-det[open]>summary{margin-bottom:10px}
+.formas form small{flex-basis:100%;color:var(--gris);font-size:12.5px}
+.hoja footer .boton[name=decision]{white-space:nowrap}
+@media (max-width:700px){.ficha-desc .hoja-datos{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -25,7 +25,7 @@ function ahora(v,c){
   if(control)return {quien:`Espera una decisión de ${rol(v,control.rol)}`,titulo:control.titulo,detalle:`${control.esControl?`Control ${control.control}`:'Atención personal'}. ${control.detalle}`,boton:`<button class="boton claro" data-decidir="${esc(control.id)}">Revisar y decidir</button>`};
   const externa=externos(v,{caso:c?.id}).filter(x=>!x.bloqueo).sort((a,b)=>orden[a.prioridad]-orden[b.prioridad])[0];
   const registrar=externa?`<button class="boton claro" data-tarea="${esc(externa.id)}">${esc(VERBOS[externa.accion]||'Registrar')}</button>`:'';
-  if(!c)return {quien:'Para empezar',titulo:'Empieza con el pedido de ejemplo',detalle:`El cliente escribe: «${v.escenarios[v.escenario].ejemplo}»`,boton:'<button class="boton claro" data-ejemplo>Enviar este mensaje</button>'};
+  if(!c)return {quien:'Para empezar',titulo:'Empieza con un pedido',detalle:'Escribe como cliente qué leche necesitas, cuántas cajas y para qué día. Los agentes hacen el resto.',boton:'<button class="boton claro" data-chat="abrir">Abrir el chat</button>'};
   if(c.estado!=='ABIERTO')return {quien:'Pedido terminado',titulo:`${c.id} quedó ${c.estado.toLowerCase()}`,detalle:'Revisa la evidencia en la bitácora o inicia otro pedido desde el chat.',boton:''};
   const e=c.etapas.find(x=>x.espera);
   const hito=v.proximoHito?`<button class="boton claro" data-avanzar="hito">Ir al ${fecha(v.proximoHito)}</button>`:'';
@@ -46,7 +46,7 @@ export function torre(v,ui){
   return `<section class="tablero" aria-label="Estado del pedido">
     <div class="tablero-cab">
       <div><h1>${c?esc(nombreCliente(v,c.cliente)):'Torre de control'}</h1>
-      <p>${c?`${esc(c.id)}: ${esc(frase(v,c.lineasSolicitadas))} para el ${fecha(c.fechaSolicitada)}${c.cotizacion?`, ${soles(c.pedido?.total??c.cotizacion.total)}`:''}`:esc(v.escenarios[v.escenario].descripcion)}</p></div>
+      <p>${c?`${esc(c.id)}: ${esc(frase(v,c.lineasSolicitadas))} para el ${fecha(c.fechaSolicitada)}${c.cotizacion?`, ${soles(c.pedido?.total??c.cotizacion.total)}`:''}`:'Cada pedido pasa por Comercial, Planeamiento, Abastecimiento, Almacén, Transporte y Finanzas.'}</p></div>
       ${v.casos.length>1?`<label class="selector">Caso <select data-caso>${v.casos.map(x=>`<option value="${x.id}" ${x.id===c.id?'selected':''}>${x.id} ${x.estado.toLowerCase()}</option>`).join('')}</select></label>`:''}
     </div>
     ${linea(v,c,ui.etapa)}
@@ -130,10 +130,9 @@ export function bitacora(v,ui){
 
 export function guia(v){
   return `<h1>Cómo probar la demostración</h1>
-    <section><h2>Escenarios</h2><div class="escenarios">${Object.entries(v.escenarios).map(([k,e])=>`<article class="${k===v.escenario?'activo':''}"><h3>${esc(e.nombre)}</h3><p>${esc(e.descripcion)}</p><blockquote>${esc(e.ejemplo)}</blockquote><button class="boton ${k===v.escenario?'':'suave'}" data-escenario="${k}">${k===v.escenario?'Reiniciar este escenario':'Cargar'}</button></article>`).join('')}</div></section>
     <section><h2>Recorrido recomendado para la exposición</h2><ol class="guion">
-      <li><strong>Caso normal.</strong> Carga «Caso normal», envía el pedido en el chat y pulsa «Reproducir»: los agentes avanzan solos y el camión se mueve en el mapa de Transporte.</li>
-      <li><strong>Excepción prioritaria.</strong> Carga «Faltante: 300 con 200»: descuento a Jefatura (C1), alternativas validadas por Planeamiento, crédito excedido (C2), dos entregas.</li>
+      <li><strong>Un pedido completo.</strong> Abre el chat, escribe un pedido y pulsa «Reproducir»: los agentes avanzan solos y el camión se mueve en el mapa de Transporte.</li>
+      <li><strong>Descuento y faltantes.</strong> Pide un descuento o más cajas de las disponibles: el sistema evalúa al cliente, aplica solo hasta el límite del ejecutivo, pasa a Jefatura lo que lo supera, ofrece una contraoferta si pide demasiado y propone alternativas validadas por Planeamiento.</li>
       <li><strong>Falla en planta.</strong> En Mantenimiento avisa una falla: se abre la orden correctiva, cae la capacidad y se propone otra fecha al cliente.</li>
       <li><strong>Control de calidad.</strong> En Calidad, el lote espera su resultado y el Jefe de Calidad lo libera (C3); el WMS lo mueve a disponible.</li>
       <li><strong>Incidente en ruta.</strong> En Transporte simula tráfico: el camión cambia de ruta y se recalcula la llegada.</li>

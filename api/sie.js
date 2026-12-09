@@ -57,7 +57,7 @@ export default async function handler(req,res){
     if(JSON.stringify(cuerpo).length>60000)falla('Solicitud demasiado grande.',413);
 
     if(accion==='reiniciar'){
-      const escenario=ESCENARIOS[params.escenario]?params.escenario:'faltante';
+      const escenario=ESCENARIOS[params.escenario]?params.escenario:'libre';
       const salida=await conSesion(sesion,()=>{const s=nuevaSesion(escenario);return {estado:s,salida:vista(s,rol)};});
       return respuesta(res,200,{ok:true,vista:salida});
     }

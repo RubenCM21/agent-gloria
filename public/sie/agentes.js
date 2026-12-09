@@ -1,6 +1,6 @@
 // Un panel por agente: la información con la que trabaja, lo que hace solo y lo que espera de una persona.
 import {esc,soles,num,fecha,dplus,suma,icono,estado,tabla,barra,medidor,hora,sucesos} from './ui.js';
-import {corto,lineas,rol,f,chipAgente,nombreAgente,casoActual,relevantes,entradas,reglas,permisos,listaControles,unControl,barraAvance,listaExternos} from './comun.js';
+import {fichaDescuento,corto,lineas,rol,f,chipAgente,nombreAgente,casoActual,relevantes,entradas,reglas,permisos,listaControles,unControl,barraAvance,listaExternos} from './comun.js';
 import {estadoViaje} from './mapa.js';
 import {tabDocumentos,tabHistorial} from './documentos.js';
 
@@ -48,15 +48,17 @@ export function panelA1(v,ui){
       ${tabla([{t:'Producto'},{t:'Cajas',n:1},{t:'Lista',n:1},{t:'Precio neto',n:1},{t:'Margen',n:1},{t:'Mínimo',n:1},{t:'Subtotal',n:1}],
         q.lineas.map(l=>[esc(corto(v,l.producto)),num(l.cajas),soles(l.precio),soles(l.neto),`${l.margen} %`,`${l.margenMin} %`,soles(l.subtotal)]))}
       <p class="totales">Subtotal ${soles(q.subtotal)} <span>IGV 18 % ${soles(q.igv)}</span> <strong>Total ${soles(q.total)}</strong></p>
-      <p class="nota">Descuento ${q.descuento} %. Vigente hasta el ${fecha(q.vigencia)}.${q.aprobacion?` Autorizado por ${esc(q.aprobacion.por)}: ${esc(q.aprobacion.motivo)}.`:''} El margen y el costo son datos internos: el cliente no los ve.</p>
+      <p class="nota">Descuento ${q.descuento} %${q.contraoferta?` (el cliente pidió ${q.solicitado} %)`:''}. Vigente hasta el ${fecha(q.vigencia)}.${q.aprobacion?` ${q.aprobacion.automatica?'Lo aplicó el ejecutivo':`Autorizado por ${esc(q.aprobacion.por)}: ${esc(q.aprobacion.motivo)}`}.`:q.estado==='EN_APROBACION'?' Espera la decisión de Jefatura Comercial.':''}</p>
+      ${q.evaluacion?`<details class="ficha-det"><summary>Cómo se evaluó el descuento</summary>${fichaDescuento(v,q.evaluacion,q)}</details>`:''}
       ${!c.pedido&&c.estado==='ABIERTO'?`<div class="formas">
-        <form data-forma="recotizar"><label>Nuevo descuento (%)<input name="descuento" type="number" step="0.5" min="0" value="${q.descuento}"></label><button class="boton suave">Recotizar</button></form>
+        ${q.estado==='EN_APROBACION'?'':`<form data-forma="recotizar"><label>Descuento (%)<input name="descuento" type="number" inputmode="decimal" step="0.01" min="0" max="${q.evaluacion?.maximoPermitido??10}" value="${q.descuento}"></label><button class="boton suave">Aplicar</button><small>Máximo para este pedido: ${q.evaluacion?.maximoPermitido??10} %. Hasta ${v.politicas.descuentoAgente} % se aplica; más lo decide Jefatura.</small></form>`}
         <form data-forma="cambiar_pago"><label>Forma de pago<select name="pago">${['CREDITO','CONTADO','ANTICIPO'].map(p=>`<option value="${p}" ${c.pago===p?'selected':''}>${{CREDITO:'Crédito',CONTADO:'Contado',ANTICIPO:'Anticipo 40 %'}[p]}</option>`).join('')}</select></label><button class="boton suave">Cambiar</button></form></div>`:''}`)
       :sec('Cotización','<p class="vacio">Sin cotizaciones. Escribe como cliente en el chat.</p>')}
     ${sec('Solicitud de pedido al ERP',`${c?.solicitud?.controles?`<ul class="controles">${c.solicitud.controles.map(k=>`<li class="${k.ok?'bien':'mal'}">${icono(k.ok?'listo':'rechaza')}${esc(k.nombre)}</li>`).join('')}</ul>`:''}
       ${tabla([{t:'Intento'},{t:'Respuesta'},{t:'Causa'},{t:'Responsable'},{t:'Plazo'}],sol.map(r=>[`${esc(r.objeto)} #${r.intento}`,estado(r.codigo==='ACEPTADA'?'CUMPLIDO':'PARCIAL',r.texto),esc(r.causa),esc(r.responsable||'—'),r.plazo?fecha(r.plazo):'—']),{vacio:'Todavía no se envió ninguna solicitud.'})}`,'Una solicitud con identificador estable y una de cinco respuestas, con causa, responsable y plazo.')}
-    ${sec('Clientes en el CRM',tabla([{t:'Cliente'},{t:'Estado'},{t:'Ventana de entrega'},{t:'Línea',n:1},{t:'Decisores'}],
-      v.clientes.map(x=>[`<strong>${esc(x.nombre)}</strong><br><small>${esc(x.id)}, ${esc(x.cuenta)}</small>`,estado(x.estado),`${x.ventana.desde}–${x.ventana.hasta}`,soles(x.linea),x.contactos.map(k=>`${esc(k.nombre)} <small>${esc(k.cargo)}</small>`).join('<br>')])))}
+    ${sec('Clientes en el CRM',tabla([{t:'Cliente'},{t:'Estado'},{t:'Ventana de entrega'},{t:'Línea',n:1},{t:'Historial para descuentos'}],
+      v.clientes.map(x=>[`<strong>${esc(x.nombre)}</strong><br><small>${esc(x.segmento)} · ${esc(x.id)}</small>`,estado(x.estado),`${x.ventana.desde}–${x.ventana.hasta}`,soles(x.linea),
+        `${x.perfil.pedidos90} ${x.perfil.pedidos90===1?'pedido':'pedidos'} en 90 días · ${x.perfil.meses6} de 6 meses con compras<br><small>${x.perfil.vencidas?`${x.perfil.vencidas} vencidas`:x.perfil.puntualidad==null?'Sin pagos aún':`Puntualidad ${x.perfil.puntualidad} %`}</small>`])))}
     ${c?.reclamos?.length?sec('Atenciones personales',tabla([{t:'ID'},{t:'Motivo'},{t:'Responsable'},{t:'Estado'},{t:'Respuesta'}],c.reclamos.map(r=>[r.id,esc(r.detalle),esc(r.responsable),estado(r.estado==='ATENDIDO'?'CUMPLIDO':'PENDIENTE',r.estado==='ATENDIDO'?'Atendido':'Abierto'),esc(r.respuesta||'—')])),'Reclamos, plazos especiales y anulaciones: los responde una persona, no el agente.'):''}`;
 }
 

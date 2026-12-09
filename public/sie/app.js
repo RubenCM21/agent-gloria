@@ -4,7 +4,7 @@ import * as V from './vistas.js';
 import {animar} from './mapa.js';
 import {montarEscenas,escenaViva} from './escenas.js';
 import {visorDocumento,documentoImprimible} from './documentos.js';
-import {relevantes,VERBOS} from './comun.js';
+import {relevantes,VERBOS,fichaDescuento} from './comun.js';
 
 const $=s=>document.querySelector(s);
 const el={barra:$('#barra'),cab:$('#cabecera'),main:$('#contenido'),chat:$('#chat'),hoja:$('#hoja')};
@@ -14,11 +14,11 @@ const guardado={leer(k){try{return localStorage.getItem(k);}catch{return null;}}
 const sesion=guardado.leer('sie-sesion')||uuid();guardado.escribir('sie-sesion',sesion);
 
 const S={v:null,ocupado:false,ultimo:null,chatAbierto:false,menu:false,vistosChat:0,offset:0,reproducir:false,velocidad:12,diferida:null,ultimaInterna:'#/',
-  ui:{caso:null,etapa:'',genealogia:null,resumen:null,resumiendo:false,filtroAgente:'',filtroNivel:'',filtroCaso:'',todo:false,actuar:guardado.leer('sie-actuar')||'',lab:{}}};
+  ui:{caso:null,etapa:'',genealogia:null,resumen:null,resumiendo:false,filtroAgente:'',filtroNivel:'',filtroCaso:'',todo:false,lab:{}}};
 
 const ruta=()=>{const [nombre='',param=null]=location.hash.replace(/^#\/?/,'').split('/');return {nombre:nombre||'torre',param};};
 const rolVista=()=>ruta().nombre==='cliente'?'cliente':'ejecutivo';
-const quien=def=>S.ui.actuar||def;
+const quien=def=>def;
 
 // ---------- Servidor ----------
 async function pedir(cuerpo){
@@ -167,9 +167,7 @@ function pintarCabecera(){
       ${pausa?`<small class="pausa">${esc(pausa)}</small>`:''}</div>
     <button class="boton boton-chat" data-chat="${S.chatAbierto?'cerrar':'abrir'}" aria-expanded="${S.chatAbierto}">${icono('chat')}<span>Chat<span class="largo"> del cliente</span></span>${nuevos&&!S.chatAbierto?`<b class="contador">${nuevos}</b>`:''}</button>
     <div class="cab-sim"><span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
-    <label class="campo-cab">Escenario<select data-escenario-sel>${Object.entries(v.escenarios).map(([k,e])=>`<option value="${k}" ${k===v.escenario?'selected':''}>${esc(e.corto||e.nombre)}</option>`).join('')}</select></label>
-    <button class="boton suave chico" data-escenario="${v.escenario}">Reiniciar</button>
-    ${cli?'':`<label class="campo-cab actuar ${S.ui.actuar?'forzado':''}">Actuar como<select data-actuar><option value="">Quien corresponde</option>${Object.entries(v.roles).filter(([k])=>k!=='sistema').map(([k,t])=>`<option value="${k}" ${k===S.ui.actuar?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}</div>`;
+    <button class="boton suave chico" data-reiniciar title="Borra la simulación de este navegador y empieza de cero">Reiniciar</button></div>`;
   void r;
 }
 
@@ -192,7 +190,7 @@ function pintarChat(borrador){
   const v=S.v,area0=el.chat.querySelector('textarea'),previo=area0?.value,enfocado=document.activeElement===area0&&!!area0,cursor=area0?.selectionStart;
   S.vistosChat=v.chat.filter(m=>m.rol==='agente').length;
   const lista=v.chat.length?v.chat.map((m,i)=>mensajeChat(m,i===v.chat.length-1&&!S.pendienteChat)).join(''):
-    mensajeChat({rol:'agente',texto:'Hola, soy el asistente comercial. Dime qué leche necesitas, cuántas cajas y para qué día.',sugerencias:[v.escenarios[v.escenario].ejemplo]},true);
+    mensajeChat({rol:'agente',texto:'Hola, soy el asistente comercial. Dime qué leche necesitas, cuántas cajas y para qué día.',sugerencias:['¿Qué leches tienen y a qué precio?']},true);
   el.chat.innerHTML=`<header><div><h2>Chat de La Alameda</h2><p>Agente comercial A1. La IA interpreta; las reglas calculan.</p></div><button class="cerrar" data-chat="cerrar" aria-label="Cerrar el chat">${icono('cerrar')}</button></header>
     <ol class="mensajes" aria-live="polite">${lista}${S.pendienteChat?`<li class="msg cliente"><div class="burbuja">${esc(S.pendienteChat)}</div></li><li class="msg agente"><div class="burbuja escribiendo" aria-label="Escribiendo"><i></i><i></i><i></i></div></li>`:''}</ol>
     <form data-forma="chat"><label class="oculto" for="mensaje">Mensaje del cliente</label><textarea id="mensaje" name="mensaje" rows="2" maxlength="600" placeholder="Escribe como Marcela, de La Alameda">${esc(typeof borrador==='string'?borrador:previo||'')}</textarea>
@@ -232,8 +230,7 @@ function pintar(){
 }
 
 // ---------- Hojas (decisiones y tareas) ----------
-const selectorRol=(def)=>`<label>Actuar como<select name="rol">${Object.entries(S.v.roles).filter(([k])=>k!=='sistema').map(([k,t])=>`<option value="${k}" ${k===quien(def)?'selected':''}>${esc(t)}${k===def?' (corresponde)':''}</option>`).join('')}</select></label>
-  <p class="nota">Con otro rol puedes comprobar que el sistema lo bloquea y lo registra.</p>`;
+const rolOculto=def=>`<input type="hidden" name="rol" value="${esc(def)}">`;
 const contexto=caso=>{
   const lista=(S.v.eventos||[]).filter(e=>e.caso===caso&&e.nivel!=='bloquea').slice(-5).reverse();
   return caso&&lista.length?`<details class="contexto"><summary>Lo último que pasó en ${esc(caso)}</summary><ul>${lista.map(e=>`<li><b>${e.agente}</b> ${esc(e.titulo)}${e.detalle?`<small>${esc(e.detalle)}</small>`:''}</li>`).join('')}</ul></details>`:'';
@@ -246,19 +243,31 @@ const cerrarHoja=()=>el.hoja.open&&el.hoja.close();
 function hojaDecision(id){
   const a=S.v.aprobaciones.find(x=>x.id===id);
   if(!a)return avisar('Esa decisión ya no está pendiente.','aviso');
-  const agente=S.v.agentes.find(x=>x.id===a.agente);
+  if(a.tipo==='DESCUENTO'&&a.ficha)return hojaDescuento(a);
   const facturas=a.tipo==='ABONO'?S.v.cxc.filter(f=>f.saldo>0):[];
   abrirHoja(`<form data-hoja="decision" data-id="${a.id}">${marco(a.titulo,`
     <p class="hoja-detalle">${esc(a.detalle)}</p>
-    <p class="hoja-tipo">${a.esControl?`<span class="chip-control">${esc(a.control)}</span> Control: lo autoriza una persona`:'<span class="chip-atencion">Atención personal</span> No es un control: lo resuelve una persona'}</p>
-    <dl class="hoja-datos"><div><dt>Decide</dt><dd>${esc(S.v.roles[a.rol])}</dd></div><div><dt>Lo propone</dt><dd>${a.agente} ${esc(agente?.nombre)}</dd></div><div><dt>Plazo</dt><dd>${fecha(a.plazo)}</dd></div><div><dt>Referencia</dt><dd>${a.id}${a.caso?`, ${a.caso}`:''}</dd></div></dl>
     ${a.datos.length?`<h3>Datos usados</h3>${datosTabla(a.datos)}`:''}
     ${contexto(a.caso)}
     <fieldset><legend>Tu decisión</legend>${a.opciones.map((o,i)=>`<label class="opcion"><input type="radio" name="decision" value="${o.id}" ${i===0?'checked':''}><span>${esc(o.texto)}</span></label>`).join('')}</fieldset>
     ${a.tipo==='ABONO'?`<label>Factura a la que se aplica<select name="factura"><option value="">Elige una</option>${facturas.map(f=>`<option value="${f.id}">${f.id}, saldo ${soles(f.saldo)}</option>`).join('')}</select></label>`:''}
     <label>Motivo (queda en la bitácora)<textarea name="motivo" rows="2" maxlength="300" placeholder="Por qué decides esto"></textarea></label>
-    ${selectorRol(a.rol)}`,'<button class="boton">Registrar decisión</button>')}</form>`);
+    ${rolOculto(a.rol)}`,'<button class="boton">Registrar decisión</button>')}</form>`);
   el.hoja.querySelector('textarea').focus();
+}
+
+// Descuento de más de 5 %: una sola ficha y un solo campo. Autorizar con otro porcentaje es una contraoferta.
+function hojaDescuento(a){
+  const c=S.v.casos.find(x=>x.id===a.caso),q=c?.cotizacion;
+  if(!q)return avisar('Esa decisión ya no está pendiente.','aviso');
+  const ev=q.evaluacion,rechazo=Math.min(S.v.politicas.descuentoAgente,ev.maximoPermitido);
+  abrirHoja(`<form data-hoja="descuento" data-id="${a.id}" data-actual="${q.descuento}">${marco(`Descuento de ${q.descuento} % en ${q.id}`,`
+    ${fichaDescuento(S.v,ev,q)}
+    <label>Porcentaje que autorizas<input name="porcentaje" type="number" inputmode="decimal" step="0.01" min="0" max="${ev.maximoPermitido}" value="${q.descuento}" required></label>
+    <p class="nota">Un porcentaje distinto al pedido queda como contraoferta y el cliente debe aceptarla. El máximo permitido es ${ev.maximoPermitido} %.</p>
+    <label>Justificación (queda en la bitácora)<textarea name="motivo" rows="2" maxlength="300" placeholder="Por qué decides esto"></textarea></label>
+    ${rolOculto(a.rol)}`,`<button class="boton suave" name="decision" value="RECHAZAR">Rechazar y ofrecer ${rechazo} %</button><button class="boton" name="decision" value="AUTORIZAR">Autorizar</button>`)}</form>`);
+  el.hoja.querySelector('input[name=porcentaje]').focus({preventScroll:true});
 }
 
 const campo=c=>{
@@ -272,12 +281,10 @@ function hojaTarea(t){
   S.tarea=t;
   abrirHoja(`<form data-hoja="tarea" novalidate>${marco(t.titulo,`
     <p class="hoja-detalle">${esc(t.detalle)}</p>
-    <p class="hoja-tipo"><span class="chip-externo">Dato externo</span> Llega de afuera: los agentes no pueden inventarlo</p>
     ${t.bloqueo?`<p class="bloqueo">${icono('bloquea')}<span><strong>Hoy no se puede:</strong> ${esc(t.bloqueo)} Si lo intentas, el control lo impide y queda registrado.</span></p>`:''}
-    <dl class="hoja-datos"><div><dt>Lo aporta</dt><dd>${esc(S.v.roles[t.rol])}</dd></div><div><dt>Agente</dt><dd>${t.agente} ${esc(agente?.nombre)}</dd></div>${t.caso?`<div><dt>Caso</dt><dd>${t.caso}</dd></div>`:''}</dl>
     ${contexto(t.caso)}
     ${(t.campos||[]).map(campo).join('')}
-    ${selectorRol(t.rol)}`,`<button class="boton">${VERBOS[t.accion]||'Registrar'}</button>`)}</form>`);
+    ${rolOculto(t.rol)}`,`<button class="boton">${VERBOS[t.accion]||'Registrar'}</button>`)}</form>`);
   el.hoja.querySelector('button:not([data-cerrar]):not(.cerrar)').focus();
 }
 function hojaSimular(id){
@@ -306,10 +313,9 @@ function hojaLote(id){
   if(!l)return avisar('Ese lote ya no existe.','aviso');
   abrirHoja(`<form data-hoja="lote" data-lote-id="${esc(id)}">${marco(`Decidir el lote ${id}`,`
     <p class="hoja-detalle">${num0(l.cajas)} cajas, estado ${esc(l.estado.replaceAll('_',' ').toLowerCase())}, en ${esc(l.ubicacion||'—')}. ${l.espera?esc(l.espera)+'.':''}</p>
-    <p class="hoja-tipo"><span class="chip-control">C3</span> Control: lo autoriza el Jefe de Calidad</p>
     <fieldset><legend>Decisión</legend>${[['RETENER','Retener: se bloquea hasta reevaluar'],['RECHAZAR','Rechazar: no se vende; Calidad define su destino'],['LIBERAR','Liberar: requiere resultados conformes']].map(([k,t],i)=>`<label class="opcion"><input type="radio" name="decision" value="${k}" ${i===0?'checked':''}><span>${t}</span></label>`).join('')}</fieldset>
     <label>Sustento (queda en la bitácora)<textarea name="motivo" rows="2" maxlength="300" placeholder="Por qué decides esto"></textarea></label>
-    ${selectorRol('calidad')}`,'<button class="boton">Registrar decisión</button>')}</form>`);
+    ${rolOculto('calidad')}`,'<button class="boton">Registrar decisión</button>')}</form>`);
   el.hoja.querySelector('textarea').focus();
 }
 const num0=n=>Number(n||0).toLocaleString('en-US');
@@ -318,12 +324,16 @@ function confirmar(titulo,texto,boton,alAceptar){
   abrirHoja(`<form data-hoja="confirmar">${marco(titulo,`<p class="hoja-detalle">${esc(texto)}</p>`,`<button class="boton">${esc(boton)}</button>`)}</form>`);
 }
 
-async function enviarHoja(form){
+async function enviarHoja(form,submitter){
   const tipo=form.dataset.hoja,datos=new FormData(form);
   if(tipo==='confirmar'){cerrarHoja();return S.alAceptar?.();}
   let d;
   if(tipo==='destino'){
     d=await accionar('cambiar_destino',{caso:form.dataset.caso,direccion:String(datos.get('direccion')||''),referencia:String(datos.get('referencia')||'')},'cliente');
+  }else if(tipo==='descuento'){
+    const p=Number(datos.get('porcentaje')),actual=Number(form.dataset.actual);
+    const decision=submitter?.value==='RECHAZAR'?'RECHAZAR':(Math.abs(p-actual)<1e-9?'APROBAR':'CONTRAOFERTA');
+    d=await accionar('decidir',{aprobacion:form.dataset.id,decision,motivo:String(datos.get('motivo')||''),porcentaje:p},datos.get('rol'));
   }else if(tipo==='decision'){
     d=await accionar('decidir',{aprobacion:form.dataset.id,decision:datos.get('decision'),motivo:String(datos.get('motivo')||''),factura:datos.get('factura')||undefined},datos.get('rol'));
   }else if(tipo==='tarea'){
@@ -367,12 +377,11 @@ async function laboratorio(nombre,f){
   S.ui.lab[nombre.slice(4)]=d.resultado;pintarContenido();
 }
 
-function reiniciar(escenario){
-  const e=S.v.escenarios[escenario];
-  confirmar(`Reiniciar: ${e.nombre}`,`${e.descripcion} Se borra la simulación actual de este navegador.`,'Reiniciar',async()=>{
+function reiniciar(){
+  confirmar('Reiniciar la simulación','Se borra la simulación actual de este navegador y empieza de cero.','Reiniciar',async()=>{
     S.ui={...S.ui,caso:null,etapa:'',genealogia:null,resumen:null,lab:{},filtroAgente:'',filtroNivel:'',filtroCaso:''};S.ultimo=null;S.vistosChat=0;S.reproducir=false;S.diferida=null;
-    const d=await accionar('reiniciar',{escenario},'ejecutivo',{mensaje:false});
-    if(d.ok){avisar(`Escenario «${e.nombre}» listo`,'bien');if(location.hash&&location.hash!=='#/'&&ruta().nombre!=='cliente'){S.ultimaInterna='#/';location.hash='#/';}}
+    const d=await accionar('reiniciar',{escenario:'libre'},'ejecutivo',{mensaje:false});
+    if(d.ok){avisar('Simulación reiniciada','bien');if(location.hash&&location.hash!=='#/'&&ruta().nombre!=='cliente'){S.ultimaInterna='#/';location.hash='#/';}}
   });
 }
 
@@ -395,7 +404,6 @@ document.addEventListener('click',async e=>{
   if(d.chat){S.chatAbierto=d.chat==='abrir';pintarChat();pintarCabecera();if(S.chatAbierto)el.chat.querySelector('textarea').focus();return;}
   if(d.decidir)return hojaDecision(d.decidir);
   if(d.avanzar)return accionar('avanzar',d.avanzar==='dia'?{dias:1}:{},'sistema',{mensaje:false}).then(r=>r.ok&&avisar(`Hoy es ${fecha(S.v.hoy)} (${dplus(S.v.d0,S.v.hoy)})`,'info'));
-  if(d.ejemplo!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(S.v.escenarios[S.v.escenario].ejemplo);}
   if(d.decir!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(d.decir);}
   if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};if(/^ag\w+$/.test(k)&&location.hash!==`#/agente/${k.slice(2)}`){location.hash=`#/agente/${k.slice(2)}`;return;}return pintarContenido();}
   if(d.etapa!==undefined){S.ui.etapa=S.ui.etapa===d.etapa?'':d.etapa;return pintarContenido();}
@@ -442,14 +450,12 @@ document.addEventListener('click',async e=>{
   }
   if(d.todo!==undefined){S.ui.todo=true;return pintarContenido();}
   if(d.exportar!==undefined)return exportar();
-  if(d.escenario)return reiniciar(d.escenario);
+  if(d.reiniciar!==undefined)return reiniciar();
 });
 
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.matches('[data-escenario-sel]')){const k=t.value;t.value=S.v.escenario;return reiniciar(k);}
   if(t.matches('[data-velocidad]')){S.velocidad=Number(t.value)||12;transcurrido=0;pintarCabecera();return;}
-  if(t.matches('[data-actuar]')){S.ui.actuar=t.value;guardado.escribir('sie-actuar',t.value);pintarCabecera();if(t.value)avisar(`Ahora actúas como ${S.v.roles[t.value]}. El sistema aplicará sus permisos.`,'info');return;}
   if(t.matches('[data-caso]')){S.ui.caso=t.value;S.ui.etapa='';return pintarContenido();}
   if(t.matches('[data-filtro]')){S.ui[t.dataset.filtro]=t.value;return pintarContenido();}
 });
@@ -457,7 +463,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',async e=>{
   e.preventDefault();
   const form=e.target;
-  if(form.dataset.hoja)return enviarHoja(form);
+  if(form.dataset.hoja)return enviarHoja(form,e.submitter);
   const nombre=form.dataset.forma;if(!nombre)return;
   const f=Object.fromEntries(new FormData(form));
   if(nombre==='chat'){const area=form.querySelector('textarea');const m=area.value;area.value='';return conversar(m);}
