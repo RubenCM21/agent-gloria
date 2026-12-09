@@ -92,8 +92,12 @@ export function panelA2(v,ui){
         return [`v${p.version}`,esc(p.tipo.toLowerCase()),p.partes.map(x=>`${num(x.cajas)} el ${fecha(x.fecha)}`).join('<br>'),esc(p.motivo),m?estado(m.estado):'—'];}))):''}
     ${c?.cambios?.length?sec('Cambios de fecha',tabla([{t:'Cambio'},{t:'Entrega'},{t:'De'},{t:'A'},{t:'Causa'},{t:'Estado'}],c.cambios.map(x=>[x.id,x.entrega,fecha(x.fechaActual),fecha(x.fechaNueva),esc(x.causa),estado(x.estado)])),'Planeamiento propone la fecha ya verificada; el cambio solo se aplica si el cliente lo acepta.'):''}
     ${c&&c.pedido&&c.estado==='ABIERTO'?sec('El cliente pide otra fecha',`<form data-forma="solicitar_cambio" class="en-linea"><label>Entrega<select name="entrega">${c.entregas.filter(e=>['PENDIENTE','PREPARADA','GUIA'].includes(e.estado)).map(e=>`<option value="${e.n}">${e.n}</option>`).join('')}</select></label><label>Nueva fecha<input type="date" name="fecha" required></label><button class="boton suave">Solicitar cambio</button></form>`):''}
-    ${sec('Producción programada',v.plan.map(p=>`${capacidadOrden(v,p)}${p.estado==='PROGRAMADO'?`<details class="materiales"><summary>Materiales para ${num(p.capacidad.efectiva)} cajas</summary>${tabla([{t:'Material'},{t:'Requerido',n:1},{t:'En stock',n:1},{t:'Situación'}],p.materiales.map(m=>[esc(m.nombre),num(m.requerido),num(m.stock),m.falta?estado('INCUMPLIDO',`Faltan ${num(m.falta)}`):estado('CUMPLIDO','Alcanza')]))}</details>`:''}`).join(''),'Las órdenes dentro de 2 días son firmes y se producen solas al llegar su fecha, con lo máximo que permiten máquinas y materiales.')}
-    ${sec('Abastecimiento de materiales',`${tabla([{t:'Material'},{t:'Stock',n:1},{t:'Necesidad',n:1},{t:'Por recibir',n:1},{t:'Proyectado',n:1},{t:'Reorden',n:1}],
+    ${sec('Producción programada',v.plan.map(p=>`${capacidadOrden(v,p)}${p.estado==='PROGRAMADO'?`<details class="materiales"><summary>Materiales para ${num(p.capacidad.efectiva)} cajas</summary>${tabla([{t:'Material'},{t:'Requerido',n:1},{t:'En stock',n:1},{t:'Situación'}],p.materiales.map(m=>[esc(m.nombre),num(m.requerido),num(m.stock),m.falta?estado('INCUMPLIDO',`Faltan ${num(m.falta)}`):estado('CUMPLIDO','Alcanza')]))}</details>`:''}`).join(''),'Las órdenes dentro de 2 días son firmes y se producen solas al llegar su fecha, con lo máximo que permiten máquinas y materiales.')}`;
+}
+
+// ---------- A3 Abastecimiento ----------
+export function panelAbastecimiento(v,ui){
+  return `${sec('Materiales y compras',`${tabla([{t:'Material'},{t:'Stock',n:1},{t:'Necesidad',n:1},{t:'Por recibir',n:1},{t:'Proyectado',n:1},{t:'Reorden',n:1}],
       v.materiales.map(m=>[esc(m.nombre),num(m.stock),num(m.bruta),num(m.porRecibir),`<span class="${m.proyectado<m.reorden?'mal-texto':''}">${num(m.proyectado)}</span>`,num(m.reorden)]))}
       ${tabla([{t:'Orden'},{t:'Proveedor'},{t:'Ordenado',n:1},{t:'Aceptado',n:1},{t:'Importe',n:1},{t:'Llega'},{t:'Estado'}],
         v.compras.map(x=>[`<strong>${x.id}</strong>`,esc(x.proveedorNombre),num(x.cantidad),num(x.aceptada),soles(x.subtotal),f(v,x.eta),estado(x.estado,x.estado==='PARCIAL'?'Recepción parcial':undefined)]),{vacio:'Sin órdenes de compra: el stock proyectado alcanza.'})}
@@ -101,7 +105,7 @@ export function panelA2(v,ui){
       <form data-forma="proponer_compra" class="en-linea"><label>Material<select name="material">${v.materiales.map(m=>`<option value="${m.id}">${esc(m.nombre)}</option>`).join('')}</select></label><label>Cantidad<input type="number" name="cantidad" min="1" value="12000"></label><button class="boton suave">Forzar una compra</button></form>`)}`;
 }
 
-// ---------- A3 Mantenimiento ----------
+// ---------- PM Mantenimiento ----------
 function tarjetaMaquina(v,m){
   const tono=m.indicadores.uso>=100?'mal':m.indicadores.uso>=90?'aviso':'info';
   return `<article class="maquina ${m.estado}"><header><div><h3>${esc(m.nombre)}</h3><small>${esc(m.id)}${m.linea?`, línea ${esc(m.linea)}`:', apoyo'}</small></div>${estado(m.estado)}</header>
@@ -125,7 +129,7 @@ function calendario(v){
     <tbody>${k.filas.map(fl=>`<tr><th scope="row">${esc(fl.nombre)}</th>${fl.celdas.map(c=>`<td class="${c.fecha===v.hoy?'hoy':''}">${c.orden?`<span class="cal-orden ${c.orden.estado==='TERMINADO'?'hecho':''}" title="${esc(c.orden.id)}: ${num(c.orden.efectiva)} cajas">${esc(corto(v,c.orden.producto))} ${num(c.orden.efectiva)}</span>`:''}${c.ots.map(o=>`<span class="cal-ot ${o.tipo==='CORRECTIVA'?'corr':'prev'}" title="${esc(o.id)} ${esc(o.activo)}, ${o.horas} h, ${esc(o.estado.toLowerCase())}">${o.tipo==='CORRECTIVA'?'Corr.':'Prev.'} ${o.horas} h</span>`).join('')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <ul class="leyenda"><li><i class="cal-orden"></i>Orden de producción</li><li><i class="cal-ot prev"></i>Preventivo</li><li><i class="cal-ot corr"></i>Correctivo</li></ul>`;
 }
-export function panelA3(v){
+export function panelPM(v){
   const c={op:v.maquinas.filter(m=>m.estado==='OPERANDO').length,disp:v.maquinas.filter(m=>m.estado==='DISPONIBLE').length,prev:v.maquinas.filter(m=>m.estado==='EN_PREVENTIVO').length,corr:v.maquinas.filter(m=>m.estado==='EN_CORRECTIVO').length};
   return `${sec('Todas las máquinas',`${cifras([['Operando',c.op,'con orden hoy','bien'],['Disponibles',c.disp,'sin orden hoy'],['En preventivo',c.prev,'programado'],['En correctivo',c.corr,'falla avisada',c.corr?'mal':'']])}
       <div class="maquinas">${v.maquinas.map(m=>tarjetaMaquina(v,m)).join('')}</div>`,'Cada máquina tiene su plan preventivo y su sensor. Una falla no se puede prevenir: se avisa y el agente abre la orden correctiva.')}
@@ -136,15 +140,15 @@ export function panelA3(v){
       <label>Horas<input type="number" name="horas" value="3" min="0.5" step="0.5"></label><label>Motivo<input name="motivo" value="Falla de sellado"></label><button class="boton">Avisar falla</button></form>`,'El agente abre la orden correctiva, descuenta la parada y Planeamiento revisa lo prometido. La máquina vuelve a servicio cuando el técnico cierra la orden.')}`;
 }
 
-// ---------- A4 Calidad ----------
+// ---------- QM Calidad ----------
 const ORDEN_LOTE={EN_INSPECCION:0,RETENIDO:1,LIBERADO:2,RECHAZADO:3};
-export function panelA4(v,ui){
+export function panelQM(v,ui){
   const g=ui.genealogia;
   const por=e=>suma(v.lotes.filter(l=>l.estado===e),l=>l.cajas);
   const lotes=[...v.lotes].filter(l=>l.cajas>0||l.estado==='RECHAZADO').sort((a,b)=>ORDEN_LOTE[a.estado]-ORDEN_LOTE[b.estado]||a.vence.localeCompare(b.vence));
   return `${sec('Lotes por estado',`${cifras([['En inspección',num(por('EN_INSPECCION')),'cajas esperando resultados'],['Liberado',num(por('LIBERADO')),'cajas vendibles','bien'],['Retenido',num(por('RETENIDO')),'bloqueado',por('RETENIDO')?'mal':''],['Rechazado',num(por('RECHAZADO')),'cajas fuera',por('RECHAZADO')?'mal':'']])}
       ${barra([{t:'En inspección',v:por('EN_INSPECCION'),c:'s3'},{t:'Retenido',v:por('RETENIDO'),c:'s2'},{t:'Liberado',v:por('LIBERADO'),c:'s1'},{t:'Rechazado',v:por('RECHAZADO'),c:'s4'}],{titulo:'Cajas por estado de calidad'})}`)}
-    ${sec('Control C3: lotes que esperan al Jefe de Calidad',listaControles(v,{agente:'A4',vacio:'Ningún lote espera decisión. Los resultados llegan según el plazo de cada producto.'}),'Un lote nuevo entra en inspección solo; cuando están los resultados del laboratorio, Calidad decide. Sin resultados no se libera.')}
+    ${sec('Control C3: lotes que esperan al Jefe de Calidad',listaControles(v,{agente:'QM',vacio:'Ningún lote espera decisión. Los resultados llegan según el plazo de cada producto.'}),'Un lote nuevo entra en inspección solo; cuando están los resultados del laboratorio, Calidad decide. Sin resultados no se libera.')}
     ${sec('Todos los lotes',tabla([{t:'Lote'},{t:'Producto'},{t:'Cajas',n:1},{t:'Estado'},{t:'Ubicación'},{t:'Resultados'},{t:'Vence'},{t:''}],
       lotes.map(l=>[`<strong class="etiqueta-lote">${esc(l.id)}</strong>${l.reforzada?`<br><span class="estado aviso">${icono('alerta')}Inspección reforzada</span>`:''}`,esc(corto(v,l.producto)),num(l.cajas),estado(l.estado),`<code>${esc(l.ubicacion||'—')}</code>`,
         esc(l.espera||(l.estado==='LIBERADO'?'Conformes':'—')),f(v,l.vence),
@@ -157,20 +161,20 @@ export function panelA4(v,ui){
         ${g.reservas.length?`<p class="nota">Reservado: ${g.reservas.map(r=>`${num(r.cajas)} para ${r.caso==='PEDIDOS-PREVIOS'||r.caso==='PEDIDO-PREVIO'?'pedidos anteriores':esc(r.caso)}`).join(', ')}.</p>`:''}</div></div></section>`:''}`;
 }
 
-// ---------- A5 Almacén ----------
-export function panelA5(v){
+// ---------- A4 Almacén ----------
+export function panelA4(v){
   const reservado=id=>suma(v.reservas.filter(r=>r.lote===id),r=>r.cajas);
   const preparaciones=v.casos.flatMap(c=>c.entregas.filter(e=>e.preparacion).map(e=>({c,e})));
   const porAlmacen=v.almacenes.map(a=>({a,lotes:v.lotes.filter(l=>l.almacen===a.id&&l.cajas>0)})).filter(x=>x.lotes.length);
   return `${sec('Dónde está cada lote',porAlmacen.map(({a,lotes})=>`<div class="almacen"><h3>${esc(a.nombre)} <small>${num(suma(lotes,l=>l.cajas))} cajas</small></h3>${tabla([{t:'Ubicación'},{t:'Lote'},{t:'Producto'},{t:'Físico',n:1},{t:'Reservado',n:1},{t:'Libre',n:1},{t:'Calidad'},{t:'Vence'}],
       lotes.sort((x,y)=>(x.ubicacion||'').localeCompare(y.ubicacion||'')||x.vence.localeCompare(y.vence)).map(l=>[`<code>${esc(l.ubicacion||'—')}</code>`,`<strong class="etiqueta-lote">${esc(l.id)}</strong>`,esc(corto(v,l.producto)),num(l.cajas),num(reservado(l.id)),num(l.estado==='LIBERADO'?Math.max(0,l.cajas-reservado(l.id)):0),estado(l.estado),f(v,l.vence)]))}</div>`).join(''),
       'Q-INSP es inspección, Q-RET retención y Q-RECH rechazo. Cuando Calidad decide, el WMS mueve el lote solo. Vence primero, sale primero.')}
-    ${sec('Control C5: ajustes que esperan al Jefe de Almacén',listaControles(v,{agente:'A5',vacio:'Sin ajustes pendientes. Una diferencia de hasta 2 cajas se ajusta sola y queda registrada.'}))}
+    ${sec('Control C5: ajustes que esperan al Jefe de Almacén',listaControles(v,{agente:'A4',vacio:'Sin ajustes pendientes. Una diferencia de hasta 2 cajas se ajusta sola y queda registrada.'}))}
     ${sec('Preparación de entregas',tabla([{t:'Preparación'},{t:'Caso'},{t:'Entrega'},{t:'Qué se saca y de dónde'},{t:'Estado'}],preparaciones.map(({c,e})=>[e.preparacion.id,c.id,e.n,e.preparacion.lineas.map(l=>`${num(l.cajas)} de ${esc(corto(v,l.producto))}: ${esc(l.lote)} en <code>${esc(l.ubicacion||l.almacen)}</code>`).join('<br>'),estado(e.estado)]),{vacio:'Aún no se prepara ninguna entrega. Se prepara sola desde un día antes.'}),'Picking y packing los genera el agente cuando el lote está liberado, reservado, vigente y con el pago requerido.')}
     ${sec('Conteo cíclico',`<form data-forma="conteo" class="en-linea"><label>Lote<select name="lote">${v.lotes.filter(l=>l.cajas>0).map(l=>`<option>${esc(l.id)}</option>`).join('')}</select></label><label>Cantidad contada<input type="number" name="contado" min="0" required></label><button class="boton suave">Registrar conteo</button></form>`,'Dentro de 2 cajas de diferencia el ajuste es automático; de más, se abre el control C5.')}`;
 }
 
-// ---------- A6 Transporte ----------
+// ---------- A5 Transporte ----------
 function gps(est){return est.punto?`${est.punto[0].toFixed(4)}, ${est.punto[1].toFixed(4)}`:'—';}
 function tarjetaViaje(v,x){
   const clave=`${x.caso}:${x.n}`,est=estadoViaje(x.viaje,Date.now()+(v.offset||0));
@@ -183,7 +187,7 @@ function tarjetaViaje(v,x){
     ${x.viaje.incidentes.length?`<ul class="incidentes">${x.viaje.incidentes.map(i=>`<li>${icono('alerta')}${esc(i.hora)}: ${i.tipo==='BLOQUEO'?'vía bloqueada':'tráfico'} en ${esc(i.desde)}; sigue por ${esc(i.hacia)}, llega ${esc(i.etaNueva)}.</li>`).join('')}</ul>`:''}
     <div class="acciones"><button class="boton suave chico" data-incidente="${esc(x.caso)}:${x.n}:TRAFICO">Simular tráfico</button><button class="boton suave chico" data-incidente="${esc(x.caso)}:${x.n}:BLOQUEO">Simular vía bloqueada</button></div></article>`;
 }
-export function panelA6(v){
+export function panelA5(v){
   const viajes=v.viajes.map(x=>({clave:`${x.caso}:${x.n}`,placa:x.vehiculo.placa,cliente:x.cliente,clienteId:x.clienteId,rutaId:x.rutaId,viaje:x.viaje}));
   const rutas=v.clientes.filter(c=>v.mapa.rutas[c.id]?.length);
   return `${sec('Camiones en ruta, en vivo',`<div class="mapa-y-viajes"><div>${mapaSVG(v,{viajes,ahoraSrv:Date.now()+(v.offset||0)})}
@@ -205,10 +209,10 @@ export function panelA6(v){
     <p class="nota"><a href="#/laboratorio">Probar rutas, ventanas y retrasos en el laboratorio</a></p>`;
 }
 
-// ---------- A7 Finanzas operativas ----------
-export function panelA7(v){
+// ---------- A6 Finanzas operativas ----------
+export function panelA6(v){
   const concilia=v.conciliaciones.at(-1);
-  return `${sec('Controles de finanzas',listaControles(v,{agente:'A7',vacio:'Nada pendiente. Crédito dentro de la línea, facturas que coinciden y pagos dentro del límite se resuelven solos.'}),'C2 crédito excedido, C4 pago o abono fuera de regla y C6 pago sobre el límite delegado.')}
+  return `${sec('Controles de finanzas',listaControles(v,{agente:'A6',vacio:'Nada pendiente. Crédito dentro de la línea, facturas que coinciden y pagos dentro del límite se resuelven solos.'}),'C2 crédito excedido, C4 pago o abono fuera de regla y C6 pago sobre el límite delegado.')}
     ${sec('Exposición de crédito',v.clientes.filter(c=>c.linea>0).map(c=>{const x=c.exposicion;return `<div class="credito"><h3>${esc(c.nombre)} <small>línea ${soles(x.linea)}, ${x.plazo} días</small></h3>
       ${barra([{t:'Deuda abierta',v:x.deuda,c:'s2'},{t:'Pedidos sin facturar',v:x.comprometido,c:'s3'},{t:'Disponible',v:Math.max(0,x.disponible),c:'s1'}],{total:Math.max(x.linea,x.deuda+x.comprometido),unidad:'soles',titulo:`Crédito de ${c.nombre}`})}${x.disponible<0?`<p class="nota">La exposición supera la línea en ${soles(-x.disponible)}. Lo cubre el anticipo pendiente o la excepción aprobada por Créditos.</p>`:''}</div>`;}).join(''))}
     ${sec('Cuentas por cobrar',`${tabla([{t:'Documento'},{t:'Caso'},{t:'Emitida'},{t:'Vence'},{t:'Total',n:1},{t:'Cobrado',n:1},{t:'Saldo',n:1},{t:'Estado'}],
@@ -222,4 +226,4 @@ export function panelA7(v){
       <form data-forma="abono_sin_identificar" class="en-linea"><label>Depósito sin identificar (S/)<input type="number" name="monto" step="0.01" value="500"></label><button class="boton suave">Simular depósito</button></form>`,'La conciliación corre sola con cada movimiento. Un depósito que no se identifica va al control C4.')}`;
 }
 
-export const PANELES={A0:panelA0,A1:panelA1,A2:panelA2,A3:panelA3,A4:panelA4,A5:panelA5,A6:panelA6,A7:panelA7};
+export const PANELES={A0:panelA0,A1:panelA1,A2:panelA2,A3:panelAbastecimiento,PM:panelPM,QM:panelQM,A4:panelA4,A5:panelA5,A6:panelA6};

@@ -15,8 +15,8 @@ const confirmado=(cajas=100,opts={})=>{
   return w;
 };
 
-test('Hay exactamente siete agentes de negocio más el orquestador y seis controles',()=>{
-  assert.deepEqual(AGENTES.map(a=>a.id),['A0','A1','A2','A3','A4','A5','A6','A7']);
+test('Hay seis agentes, dos módulos especializados, el orquestador y seis controles',()=>{
+  assert.deepEqual(AGENTES.map(a=>a.id),['A0','A1','A2','A3','PM','QM','A4','A5','A6']);
   assert.equal(AGENTES.find(a=>a.id==='A0').nombre.includes('Orquestador'),true);
   assert.deepEqual(CONTROLES.map(c=>c.id),['C1','C2','C3','C4','C5','C6']);
   for(const a of AGENTES.filter(x=>x.id!=='A0')){
@@ -46,7 +46,7 @@ test('El orquestador entrega trabajo entre agentes: cada traspaso queda con orig
   const traspasos=w.s.eventos.filter(e=>e.para);
   assert.ok(traspasos.length>=8);
   const rutas=new Set(traspasos.map(e=>`${e.agente}>${e.para}`));
-  for(const r of ['A1>A2','A5>A6','A6>A7'])assert.ok([...rutas].some(x=>x===r||x.startsWith(r.slice(0,2))),`Falta el traspaso ${r}`);
+  for(const r of ['A1>A2','A4>A5','A5>A6'])assert.ok([...rutas].some(x=>x===r||x.startsWith(r.slice(0,2))),`Falta el traspaso ${r}`);
   assert.ok(traspasos.every(e=>e.ts&&e.regla),'Todo traspaso tiene hora y regla');
   const o=vista(w.s,'ejecutivo').orquestador;
   assert.ok(o.mensajes.length&&o.reglas.length&&o.total>=traspasos.length);
@@ -56,9 +56,9 @@ test('El orquestador no inventa pasos: cada etapa del pedido tiene su dueño y, 
   const w=confirmado(100,{pago:'ANTICIPO'});
   w.hasta(w.d(3));
   const lista=etapas(w.s,w.caso());
-  assert.deepEqual(lista.map(e=>e.agente),['A1','A1','A2','A7','A0','A5','A6','A6','A7','A7','A7']);
+  assert.deepEqual(lista.map(e=>e.agente),['A1','A1','A2','A6','A0','A4','A5','A5','A6','A6','A6']);
   const espera=lista.find(e=>e.espera);
-  assert.equal(espera.agente,'A5');
+  assert.equal(espera.agente,'A4');
   assert.ok(espera.espera.quien&&espera.espera.que);
 });
 

@@ -217,7 +217,7 @@ test('Incidente en ruta: recalcula desde donde está el camión, toma otra vía 
   assert.equal(v.incidentes.length,1);
   assert.ok(v.incidentes[0].etaNueva>=v.incidentes[0].etaAntes,'Un incidente no adelanta la llegada');
   assert.notEqual(v.tramos.at(-1).ruta,v.tramos[0].ruta);
-  assert.ok(w.s.eventos.some(e=>e.agente==='A6'&&e.para==='A1'&&/Cambia la ruta/.test(e.titulo)),'El TMS avisa al agente comercial');
+  assert.ok(w.s.eventos.some(e=>e.agente==='A5'&&e.para==='A1'&&/Cambia la ruta/.test(e.titulo)),'El TMS avisa al agente comercial');
   w.falla('incidente_ruta',{entrega:1,tipo:'LLUVIA'},'despacho',/inválido/);
 });
 

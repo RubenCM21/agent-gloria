@@ -6,7 +6,7 @@ import {estadoViaje} from './mapa.js';
 export {casoActual};
 
 // ---------- Torre de control ----------
-const ETAPAS_VACIAS=[['Solicitud','A1'],['Cotización','A1'],['Promesa','A2'],['Crédito','A7'],['Pedido','A0'],['Preparación','A5'],['Despacho','A6'],['Entrega','A6'],['Factura','A7'],['Cobro','A7'],['Conciliación','A7']];
+const ETAPAS_VACIAS=[['Solicitud','A1'],['Cotización','A1'],['Promesa','A2'],['Crédito','A6'],['Pedido','A0'],['Preparación','A4'],['Despacho','A5'],['Entrega','A5'],['Factura','A6'],['Cobro','A6'],['Conciliación','A6']];
 function linea(v,c,sel){
   if(!c)return `<ol class="linea" style="--lleno:0">${ETAPAS_VACIAS.map(([n,a])=>`<li class="paso pendiente"><button type="button" disabled><span class="nodo">${icono('pendiente')}</span><span class="paso-nombre">${n}</span><span class="paso-agente">${a}</span></button></li>`).join('')}</ol>`;
   let ultimo=-1;c.etapas.forEach((e,i)=>{if(e.estado==='listo')ultimo=i;});

@@ -125,16 +125,18 @@ function pintarBarra(){
   const v=S.v,r=ruta();
   const enlace=(href,activo,ic,texto,n)=>`<a href="${href}" ${activo?'aria-current="page"':''}>${ic}<span>${texto}</span>${n?`<b class="contador">${n}</b>`:''}</a>`;
   if(v.soloCliente){
-    el.barra.innerHTML=`<a class="marca" href="#/cliente"><img src="/sie/icono.svg" alt=""><span>Centro SIE<small>Leche Gloria, Grupo 6</small></span></a>`;
+    el.barra.innerHTML=`<a class="marca" href="#/cliente"><span class="marca-gloria">GLORIA<i>✿</i></span><span class="marca-sep"></span><img src="/assets/logo-bot.svg" alt=""><span>Centro SIE<small>Grupo 6</small></span></a>`;
     return;
   }
   const por=id=>{const a=v.agentes.find(x=>x.id===id);return a.controles+a.atenciones+a.tareas;};
-  el.barra.innerHTML=`<a class="marca" href="#/"><img src="/sie/icono.svg" alt=""><span>Centro SIE<small>Leche Gloria, Grupo 6</small></span></a>
+  el.barra.innerHTML=`<a class="marca" href="#/"><span class="marca-gloria">GLORIA<i>✿</i></span><span class="marca-sep"></span><img src="/assets/logo-bot.svg" alt=""><span>Centro SIE<small>Grupo 6</small></span></a>
     <nav>
       ${enlace('#/',r.nombre==='torre',icono('torre'),'Torre de control')}
       ${enlace('#/agente/A0',r.param==='A0',`<i class="codigo">A0</i>`,'Orquestador')}
       <h2>Agentes</h2>
-      ${v.agentes.filter(a=>a.id!=='A0').map(a=>enlace(`#/agente/${a.id}`,r.param===a.id,`<i class="codigo">${a.id}</i>`,esc(a.nombre),por(a.id))).join('')}
+      ${v.agentes.filter(a=>a.id!=='A0'&&!a.modulo).map(a=>enlace(`#/agente/${a.id}`,r.param===a.id,`<i class="codigo">${a.id}</i>`,esc(a.nombre),por(a.id))).join('')}
+      <h2>Módulos especializados</h2>
+      ${v.agentes.filter(a=>a.modulo).map(a=>enlace(`#/agente/${a.id}`,r.param===a.id,`<i class="codigo">${a.id}</i>`,esc(a.nombre),por(a.id))).join('')}
       <h2>Control y datos</h2>
       ${enlace('#/controles',r.nombre==='controles',icono('control'),'Controles',v.aprobaciones.length)}
       ${enlace('#/indicadores',r.nombre==='indicadores',icono('indicadores'),'Indicadores')}
@@ -142,7 +144,8 @@ function pintarBarra(){
       <h2>Pruebas</h2>
       ${enlace('#/laboratorio',r.nombre==='laboratorio',icono('lab'),'Laboratorio')}
       ${enlace('#/guia',r.nombre==='guia',icono('guia'),'Cómo probar')}
-    </nav>`;
+    </nav>
+    <div class="barra-pie"><span aria-hidden="true">🥛</span><strong>GLORIA</strong><small>Demo académica · datos sintéticos</small></div>`;
 }
 
 function pintarCabecera(){
@@ -150,7 +153,7 @@ function pintarCabecera(){
   const nuevos=Math.max(0,v.chat.filter(m=>m.rol==='agente').length-S.vistosChat);
   const pausa=S.reproducir?motivoPausa(v):'';
   el.cab.innerHTML=`<button class="menu" data-menu aria-label="Abrir menú" aria-expanded="${S.menu}">${icono('menu')}</button>
-    <span class="marca-cab"><img src="/sie/icono.svg" alt="">Centro SIE</span>
+    <span class="marca-cab"><img src="/assets/logo-bot.svg" alt="">GLORIA</span>
     <div class="alterna" role="group" aria-label="Quién mira"><a href="${S.ultimaInterna}" ${cli?'':'aria-current="page"'}>Vista interna</a><a href="#/cliente" ${cli?'aria-current="page"':''}>Vista del cliente</a></div>
     <div class="reloj">${icono('reloj')}<span><strong>${fecha(v.hoy)}</strong> <small title="Fecha simulada">${dplus(v.d0,v.hoy)}</small></span>
       <button class="boton suave chico" data-avanzar="dia">+1 día</button>
@@ -439,7 +442,7 @@ document.addEventListener('pointermove',e=>{
 });
 
 window.addEventListener('hashchange',async()=>{
-  S.menu=false;S.ui.todo=false;S.ui.genealogia=ruta().param==='A4'?S.ui.genealogia:null;
+  S.menu=false;S.ui.todo=false;S.ui.genealogia=ruta().param==='QM'?S.ui.genealogia:null;
   if(ruta().nombre!=='cliente')S.ultimaInterna=location.hash||'#/';
   if(!S.v||S.v.soloCliente!==(rolVista()==='cliente')){await cargar();}else pintar();
   window.scrollTo(0,0);el.main.focus({preventScroll:true});
