@@ -57,7 +57,6 @@ export function ficha(e,{agentes,abierta=false}={}){
       <summary><span class="suceso-titulo">${esc(e.titulo)}${e.sim?' <span class="chip-sim">simulado</span>':''}</span><span class="suceso-meta"><a class="chip-agente" href="#/agente/${esc(e.agente)}">${esc(e.agente)} ${esc(a?.nombre||'')}</a>${e.para?`<span class="hacia">${icono('hacia')}<b>${esc(e.para)}</b></span>`:''}<span>${esc(NIVELES[e.nivel])}</span><span>${fecha(e.fecha)}${e.ts?`, ${hora(e.ts)}`:''}</span></span></summary>
       <div class="porque">
         ${e.detalle?`<p>${esc(e.detalle)}</p>`:''}
-        ${e.regla?`<p class="regla"><strong>Regla:</strong> ${esc(e.regla)}</p>`:''}
         ${datosTabla(e.datos)}
         <p class="firma">${esc(e.id)}${e.caso?`, ${esc(e.caso)}`:''}. Actor: ${esc(e.actor)}${e.autoriza?`. Autoriza: ${esc(e.autoriza)}`:''}.</p>
       </div>

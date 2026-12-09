@@ -77,8 +77,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sondear();
 
 // «Reproducir»: avanza un día cada 12, 6 o 3 s según la velocidad, pero espera a que el camión llegue de verdad y a que una persona resuelva sus controles.
 function enRuta(v){return (v.viajes||[]).length>0||(v.casos||[]).some(c=>(c.entregas||[]).some(e=>e.estado==='EN_RUTA'));}
+const enPiso=v=>(v.wms?.proceso?.salidas||[]).some(x=>x.piso&&!x.piso.listo&&x.fecha<=v.hoy);
 function motivoPausa(v){
   if(v.aprobaciones?.length)return 'Pausado: espera una decisión';
+  if(enPiso(v))return 'Esperando al almacén';
   if(enRuta(v))return 'Esperando al camión';
   if(!(v.casos||[]).some(c=>c.estado==='ABIERTO'))return 'Sin pedidos abiertos';
   return '';
@@ -146,9 +148,6 @@ function pintarBarra(){
       ${enlace('#/controles',r.nombre==='controles',icono('control'),'Controles',v.aprobaciones.length)}
       ${enlace('#/indicadores',r.nombre==='indicadores',icono('indicadores'),'Indicadores')}
       ${enlace('#/bitacora',r.nombre==='bitacora',icono('bitacora'),'Bitácora')}
-      <h2>Pruebas</h2>
-      ${enlace('#/laboratorio',r.nombre==='laboratorio',icono('lab'),'Laboratorio')}
-      ${enlace('#/guia',r.nombre==='guia',icono('guia'),'Cómo probar')}
     </nav>
     <div class="barra-pie"><span aria-hidden="true">🥛</span><strong>GLORIA</strong><small>Demo académica · datos sintéticos</small></div>`;
 }
@@ -253,7 +252,6 @@ function hojaDecision(id){
     <p class="hoja-detalle">${esc(a.detalle)}</p>
     <p class="hoja-tipo">${a.esControl?`<span class="chip-control">${esc(a.control)}</span> Control: lo autoriza una persona`:'<span class="chip-atencion">Atención personal</span> No es un control: lo resuelve una persona'}</p>
     <dl class="hoja-datos"><div><dt>Decide</dt><dd>${esc(S.v.roles[a.rol])}</dd></div><div><dt>Lo propone</dt><dd>${a.agente} ${esc(agente?.nombre)}</dd></div><div><dt>Plazo</dt><dd>${fecha(a.plazo)}</dd></div><div><dt>Referencia</dt><dd>${a.id}${a.caso?`, ${a.caso}`:''}</dd></div></dl>
-    <p class="regla"><strong>Regla:</strong> ${esc(a.regla)}</p>
     ${a.datos.length?`<h3>Datos usados</h3>${datosTabla(a.datos)}`:''}
     ${contexto(a.caso)}
     <fieldset><legend>Tu decisión</legend>${a.opciones.map((o,i)=>`<label class="opcion"><input type="radio" name="decision" value="${o.id}" ${i===0?'checked':''}><span>${esc(o.texto)}</span></label>`).join('')}</fieldset>

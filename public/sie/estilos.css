@@ -715,7 +715,7 @@ code{font:600 12.5px ui-monospace,Consolas,monospace;background:#edf0f6;border-r
 .e3d-ficha .avance{margin:6px 0 10px}
 .e3d-acc{margin-top:10px}
 .e3d-sin{padding:40px;text-align:center;color:#5b6b8c}
-.e3d-marco+.viajes{margin-top:14px}
+
 @media (max-width:760px){.e3d{height:62vh;min-height:420px}.e3d-ficha{left:12px;right:12px;width:auto;top:auto;bottom:62px;max-height:42%}.e3d-pie{display:none}}
 
 /* ---------- Simulación, documentos e historial ---------- */
@@ -738,3 +738,47 @@ code{font:600 12.5px ui-monospace,Consolas,monospace;background:#edf0f6;border-r
 .puntos{list-style:none;margin:0;padding:0;display:grid;gap:8px}.puntos li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--borde);border-radius:10px}
 .puntos li div{display:grid}
 .menu-sim{list-style:none;margin:0;padding:0;display:grid;gap:10px}.menu-sim li{display:grid;gap:3px}.menu-sim .boton{justify-content:flex-start;text-align:left}
+
+/* Seguimiento GPS sobre calles reales */
+.gps-marco{height:min(66vh,640px);min-height:420px;border:1px solid var(--linea,#dde4f1);border-radius:14px;overflow:hidden;position:relative;background:#e8edf3}
+.gps{position:absolute;inset:0}
+.gps-mapa{position:absolute;inset:0;z-index:0;background:#e8edf3;font:inherit}
+.gps-sup{position:absolute;left:12px;top:12px;right:12px;z-index:500;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;pointer-events:none}
+.gps-sup>*{pointer-events:auto}
+.gps-viajes{display:flex;gap:6px;flex-wrap:wrap;background:#fff;border-radius:12px;padding:6px;box-shadow:0 2px 10px rgba(20,33,61,.18)}
+.gps-viajes button{border:0;background:#f1f4fa;border-radius:8px;padding:6px 10px;font:inherit;font-weight:600;cursor:pointer;color:#14213d}
+.gps-viajes button[aria-pressed="true"]{background:#1a3a8f;color:#fff}.gps-viajes small{font-weight:500;color:#55617c}.gps-viajes button[aria-pressed="true"] small{color:#dbe4ff}
+.gps-nada{padding:4px 8px;color:#55617c}
+.gps-leyenda{display:flex;gap:10px;background:#fff;border-radius:12px;padding:8px 12px;box-shadow:0 2px 10px rgba(20,33,61,.18);font-size:13px;color:#33405c}
+.gps-leyenda i{display:inline-block;width:18px;height:5px;border-radius:3px;margin-right:5px;vertical-align:middle}
+.gps-ficha{position:absolute;left:12px;bottom:28px;z-index:500;width:min(320px,calc(100% - 24px));background:#fff;border-radius:14px;padding:14px;box-shadow:0 4px 18px rgba(20,33,61,.25)}
+.gps-ficha header{display:flex;justify-content:space-between;align-items:flex-start}.gps-ficha h3{margin:0;font-size:18px}.gps-ficha small{color:#55617c}
+.gps-x{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:#55617c}
+.gps-dest{margin:8px 0;font-weight:600}.gps-dest small{display:block;font-weight:400}
+.gps-barra{height:6px;background:#e4e9f4;border-radius:3px;overflow:hidden}.gps-barra i{display:block;height:100%;background:#1a3a8f;width:0;transition:width .25s linear}
+.gps-ficha dl{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:10px 0 0}.gps-ficha dt{font-size:12px;color:#55617c}.gps-ficha dd{margin:0;font-weight:700;font-size:16px}
+.gps-ruta{margin:8px 0 0;font-size:13px;color:#33405c}.gps-inc{margin:8px 0 0;padding:8px 10px;list-style:none;background:#fdf1e3;border-radius:8px;font-size:13px}
+.gps-aviso{position:absolute;right:62px;bottom:12px;z-index:500;margin:0;background:#fff3cd;color:#664d03;padding:8px 12px;border-radius:10px;font-size:13px;max-width:280px;box-shadow:0 2px 10px rgba(20,33,61,.18)}
+.gps-nodo{display:flex;align-items:center;gap:6px;white-space:nowrap;transform:translate(-8px,-8px)}
+.gps-nodo b{background:#fff;border-radius:6px;padding:2px 6px;font-size:12px;box-shadow:0 1px 4px rgba(20,33,61,.3)}
+.gps-pin{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #1a3a8f;box-shadow:0 1px 4px rgba(20,33,61,.4)}
+.gps-nodo.planta .gps-pin{border-radius:4px;background:#1a3a8f;border-color:#fff;width:18px;height:18px}
+.gps-camion{display:flex;align-items:center;gap:6px;transform:translate(-14px,-14px)}
+.gps-camion b{white-space:nowrap;background:#14213d;color:#fff;border-radius:6px;padding:2px 6px;font-size:12px}
+.gps-flecha{width:28px;height:28px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);position:relative;display:block}
+.gps-flecha::after{content:"";position:absolute;left:50%;top:3px;width:0;height:0;margin-left:-5px;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:10px solid #fff}
+.leaflet-container{font-family:inherit}
+
+/* Proceso del WMS */
+.salidas{display:grid;gap:14px}
+.salida{border:1px solid var(--linea,#dde4f1);border-radius:14px;padding:16px;background:#fff}
+.salida header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.salida h3{margin:0;font-size:17px}.salida header p{margin:2px 0 0;color:#55617c}
+.salida-der{display:grid;justify-items:end;gap:2px}.salida-der small{color:#55617c}
+.enlace-doc{border:0;background:none;color:#1a3a8f;font:inherit;font-weight:700;cursor:pointer;padding:0;text-decoration:underline}
+.piso{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.piso li{display:flex;gap:10px;padding:10px;border-radius:10px;background:#f6f8fc}
+.piso li.hecha{background:#eaf6ef}.piso li.en_curso{background:#eaf0fd;outline:2px solid #1a3a8f33}
+.piso-nombre{margin:0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.piso-nombre time{color:#55617c;font-size:13px}
+.piso-det{margin:4px 0 0;font-size:13px}.piso-rec{margin:4px 0 0;font-size:12px;color:#55617c}
+.piso-barra{height:5px;background:#d6def0;border-radius:3px;margin-top:8px;overflow:hidden}.piso-barra i{display:block;height:100%;background:#1a3a8f;transition:width 4s linear}

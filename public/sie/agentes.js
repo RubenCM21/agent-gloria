@@ -24,18 +24,11 @@ function mensajes(v,c){
   if(!lista.length)return '<p class="vacio">Todavía no hay traspasos. Se verán aquí apenas un agente le pase trabajo a otro.</p>';
   return `<ol class="traspasos" aria-live="polite">${lista.map(m=>`<li class="n-${esc(m.nivel)}"><time>${m.ts?hora(m.ts):''}</time>
     <span class="de-para">${chipAgente(v,m.de)}${icono('hacia')}<b class="chip-destino">${/^A\d$/.test(m.para)?esc(m.para):esc(m.para)}</b></span>
-    <details><summary>${esc(m.titulo)}</summary><p>${esc(m.detalle||'')}</p>${m.regla?`<p class="regla"><strong>Regla:</strong> ${esc(m.regla)}</p>`:''}</details></li>`).join('')}</ol>`;
+    <details><summary>${esc(m.titulo)}</summary><p>${esc(m.detalle||'')}</p></details></li>`).join('')}</ol>`;
 }
 export function panelA0(v,ui){
   const o=v.orquestador,c=casoActual(v,ui.caso);
-  const deberes=[
-    ['hacia','Sigue cada pedido',`Abre el caso y no lo suelta hasta el cobro. Cada paso tiene un dueño, un identificador y una fecha.`,`${o.abiertos} abierto${o.abiertos===1?'':'s'}, ${o.cerrados} cerrado${o.cerrados===1?'':'s'}`],
-    ['ejecuta','Pasa el trabajo','Cuando un agente termina y se cumple lo que el siguiente necesita, le entrega el trabajo. Si no se cumple, no se lo da.',`${o.traspasos} traspasos registrados`],
-    ['reloj','Espera y avisa','Si falta algo (un lote, un cobro, un camión) deja el paso en espera y dice quién lo debe.',`${o.esperas.length} espera${o.esperas.length===1?'':'s'} ahora`],
-    ['control','Llama a una persona','Solo en los seis controles. Si vence el plazo, escala. Un sistema caído no detiene al resto: se reintenta sin duplicar.',`${v.aprobaciones.length} pendiente${v.aprobaciones.length===1?'':'s'}`]];
-  return `<section class="que-hace"><h2>Qué hace el orquestador</h2>
-      <ul class="deberes">${deberes.map(([ic,t,d,n])=>`<li>${icono(ic)}<div><h3>${t}</h3><p>${d}</p><strong>${esc(n)}</strong></div></li>`).join('')}</ul></section>
-    <section><h2>Un pedido de punta a punta</h2>
+  return `<section><h2>Un pedido de punta a punta</h2>
       ${v.casos.length>1?`<label class="selector">Caso <select data-caso>${v.casos.map(x=>`<option value="${x.id}" ${x.id===c.id?'selected':''}>${x.id} ${x.estado.toLowerCase()}</option>`).join('')}</select></label>`:''}
       ${recorrido(v,c)}</section>
     <section><h2>Traspasos entre agentes, en vivo</h2>${mensajes(v,c)}</section>
@@ -45,8 +38,7 @@ export function panelA0(v,ui){
     <section><h2>Datos que esperan del exterior</h2>${listaExternos(v,{vacio:'Nada se espera de afuera.'})}</section>
     <section><h2>Sistemas conectados</h2>
       <ul class="sistemas">${Object.entries(v.sistemas).map(([n,on])=>`<li><span>${estado(on?'CUMPLIDO':'INCUMPLIDO',on?'En línea':'Caído')} <strong>${n}</strong></span><button class="boton suave" data-sistema="${n}" data-valor="${!on}">${on?'Simular caída':'Restablecer'}</button></li>`).join('')}</ul>
-      ${v.cola.length?`<h3>Operaciones pendientes</h3>${tabla([{t:'ID'},{t:'Operación'},{t:'Espera a'},{t:'Desde'}],v.cola.map(q=>[q.id,esc(q.accion.replaceAll('_',' ')),esc(q.sistemas.join(', ')),fecha(q.creado)]))}`:''}
-      <button class="boton suave" data-repetir>Reenviar el último evento (prueba de duplicado)</button></section>`;
+      ${v.cola.length?`<h3>Operaciones pendientes</h3>${tabla([{t:'ID'},{t:'Operación'},{t:'Espera a'},{t:'Desde'}],v.cola.map(q=>[q.id,esc(q.accion.replaceAll('_',' ')),esc(q.sistemas.join(', ')),fecha(q.creado)]))}`:''}</section>`;
 }
 
 // ---------- A1 Comercial ----------
@@ -165,14 +157,34 @@ export const pestanas=(ui,clave,lista,def)=>{
   const act=(ui.tab||{})[clave]||def;
   return {act,html:`<nav class="pestanas" role="tablist">${lista.map(([k,t])=>`<button role="tab" data-tab="${clave}:${k}" aria-selected="${k===act}">${esc(t)}</button>`).join('')}</nav>`};
 };
-const TIPO_MOV={APERTURA:'Saldo inicial',INGRESO:'Ingreso',REUBICAR:'Reubicación',SALIDA:'Salida',TRASLADO:'Traslado',AJUSTE:'Ajuste'};
+const TIPO_MOV={APERTURA:'Saldo inicial',INGRESO:'Ingreso',PICKING:'Picking',REUBICAR:'Reubicación',SALIDA:'Salida',TRASLADO:'Traslado',AJUSTE:'Ajuste'};
 
 // ---------- A4 Almacenes (WMS) ----------
+const PASO_ICONO={HECHA:'listo',EN_CURSO:'actual',PENDIENTE:'pendiente'};
+function tarjetaSalida(v,x){
+  const pi=x.piso;
+  return `<article class="salida"><header><div><h3>${esc(x.caso)} · entrega ${x.n}</h3><p>${esc(x.cliente)} · ${f(v,x.fecha)}</p></div>
+      <div class="salida-der">${x.guia?`<button class="enlace-doc" data-doc="${esc(x.guia.id)}">Guía ${esc(x.guia.id)}</button><small>${esc(x.guia.placa)} · ${esc(x.guia.conductor)} · sale ${esc(x.guia.salida)}</small>`:'<small>Sin guía todavía</small>'}</div></header>
+    ${pi?`<ol class="piso">${pi.tareas.map(t=>`<li class="${t.estado.toLowerCase()}"><span class="nodo-rec">${icono(PASO_ICONO[t.estado])}</span>
+        <div><p class="piso-nombre"><strong>${esc(t.nombre)}</strong> <time>${esc(t.ini)}–${esc(t.fin)}</time></p>
+        <p class="piso-det">${esc(t.detalle)}</p>
+        <p class="piso-rec">${esc(t.personal)} · ${esc(t.equipo)}</p>
+        ${t.estado==='EN_CURSO'?`<div class="piso-barra"><i style="width:${t.p}%"></i></div>`:''}</div></li>`).join('')}</ol>`
+    :`<p class="vacio">El picking empieza el ${f(v,x.fecha)}. Ya está separado: ${x.lineas.map(l=>`${num(l.cajas)} de ${esc(l.producto)} (${esc(l.lote)})`).join(', ')}.</p>`}</article>`;
+}
+function tabProceso(v){
+  const p=v.wms.proceso;
+  return `${sec('Salidas',p.salidas.length?`<div class="salidas">${p.salidas.map(x=>tarjetaSalida(v,x)).join('')}</div>`:'<p class="vacio">No hay entregas en preparación.</p>')}
+    ${sec('Entradas y calidad',tabla([{t:'Lote'},{t:'Producto'},{t:'Cajas',n:1},{t:'Almacén'},{t:'Calidad'},{t:'Ubicación'},{t:'Paletas',n:1}],
+      p.entradas.map(l=>[`<strong class="etiqueta-lote">${esc(l.id)}</strong>${l.origen?`<br><small>${esc(l.origen)}${l.producido?` · ${f(v,l.producido)}`:''}</small>`:''}`,esc(l.producto),num(l.cajas),esc(l.almacen),
+        `${estado(l.estado)}${l.resultados?`<br><small>resultados el ${f(v,l.resultados)}</small>`:''}`,`<code>${esc(l.ubicacion)}</code>`,l.hus]),{vacio:'Sin lotes.'}))}`;
+}
 export function panelA4(v,ui){
-  const T=pestanas(ui,'a4',[['3d','Almacén 3D'],['inv','Inventario'],['mov','Movimientos'],['sal','Salidas y conteo'],['doc','Documentos'],['his','Historial']],'3d');
+  const T=pestanas(ui,'a4',[['3d','Almacén 3D'],['pro','Proceso'],['inv','Inventario'],['mov','Movimientos'],['sal','Salidas y conteo'],['doc','Documentos'],['his','Historial']],'3d');
   const ajustes=v.aprobaciones.some(a=>a.agente==='A4')?sec('Ajustes por autorizar',listaControles(v,{agente:'A4'})):'';
   let cuerpo;
   if(T.act==='3d')cuerpo=`<div class="e3d-marco" data-escena="wms"></div>`;
+  else if(T.act==='pro')cuerpo=tabProceso(v);
   else if(T.act==='doc')cuerpo=tabDocumentos(v,ui,'A4');
   else if(T.act==='his')cuerpo=tabHistorial(v,ui,'A4');
   else if(T.act==='inv'){
@@ -195,22 +207,10 @@ export function panelA4(v,ui){
 }
 
 // ---------- A5 Transporte (TMS) ----------
-function gps(est){return est.punto?`${est.punto[0].toFixed(4)}, ${est.punto[1].toFixed(4)}`:'—';}
-function tarjetaViaje(v,x){
-  const clave=`${x.caso}:${x.n}`,est=estadoViaje(x.viaje,Date.now()+(v.offset||0));
-  return `<article class="viaje"><header><div><h3>${esc(x.vehiculo.placa)} <small>${esc(x.vehiculo.nombre)}, ${esc(x.vehiculo.conductor)}</small></h3><p class="viaje-cliente">${esc(x.cliente)}</p></div>${estado('EN_RUTA')}</header>
-    ${barraAvance(clave,{progreso:x.rastreo.progreso})}
-    <p class="viaje-tiempos"><strong data-prog="${esc(clave)}">${Math.floor(x.rastreo.progreso)} %</strong> <span data-resta="${esc(clave)}">${Math.ceil(x.rastreo.restanteMin)} min por recorrer</span></p>
-    <dl class="viaje-datos"><div><dt>Salió</dt><dd>${esc(x.ruta.salida)}</dd></div><div><dt>Hora en ruta</dt><dd data-hora="${esc(clave)}">${est.hora}</dd></div><div><dt>Llega</dt><dd data-eta="${esc(clave)}">${est.eta}</dd></div><div><dt>Ventana</dt><dd>${x.ventana.desde}–${x.ventana.hasta}</dd></div></dl>
-    <dl class="viaje-datos sensores"><div><dt>GPS</dt><dd data-gps="${esc(clave)}">${gps(est)}</dd></div><div><dt>Velocidad</dt><dd><span data-vel="${esc(clave)}">${x.sensores.velocidad}</span> km/h</dd></div><div><dt>Temperatura</dt><dd><span data-temp="${esc(clave)}">${x.sensores.temperatura}</span> °C</dd></div><div><dt>Ruta</dt><dd>${esc(x.rastreo.nombreRuta)}</dd></div></dl>
-    ${x.viaje.incidentes.length?`<ul class="incidentes">${x.viaje.incidentes.map(i=>`<li>${icono('alerta')}${esc(i.hora)}: ${i.tipo==='BLOQUEO'?'vía bloqueada':'tráfico'} en ${esc(i.desde)}; sigue por ${esc(i.hacia)}, llega ${esc(i.etaNueva)}.</li>`).join('')}</ul>`:''}
-    <div class="acciones"><button class="boton suave chico" data-incidente="${esc(x.caso)}:${x.n}:TRAFICO">Simular tráfico</button><button class="boton suave chico" data-incidente="${esc(x.caso)}:${x.n}:BLOQUEO">Simular vía bloqueada</button></div></article>`;
-}
 export function panelA5(v,ui){
   const T=pestanas(ui,'a5',[['vivo','En vivo'],['viajes','Viajes'],['flota','Flota'],['rutas','Rutas'],['doc','Documentos'],['his','Historial']],'vivo');
   let cuerpo;
-  if(T.act==='vivo')cuerpo=`<div class="e3d-marco" data-escena="tms"></div>
-    ${v.viajes.length?`<div class="viajes">${v.viajes.map(x=>tarjetaViaje(v,x)).join('')}</div>`:''}`;
+  if(T.act==='vivo')cuerpo=`<div class="gps-marco" data-escena="tms"></div>`;
   else if(T.act==='doc')cuerpo=tabDocumentos(v,ui,'A5');
   else if(T.act==='his')cuerpo=tabHistorial(v,ui,'A5');
   else if(T.act==='viajes')cuerpo=sec('Viajes y entregas',tabla([{t:'Entrega'},{t:'Cliente'},{t:'Carga'},{t:'Vehículo'},{t:'Salida'},{t:'Llegada'},{t:'Estado'},{t:'Comprobantes'}],

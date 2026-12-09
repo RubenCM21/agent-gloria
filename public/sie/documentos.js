@@ -3,7 +3,7 @@ import {esc,tabla,fecha,estado,sucesos} from './ui.js';
 import {relevantes} from './comun.js';
 
 const TIPOS_DOC=['','Cotización','Pedido','Orden de producción','Orden de compra','Recepción de compra','Ingreso de lote','Lista de picking','Guía de remisión','Acta de recepción','Factura','Factura de proveedor','Certificado de calidad','Orden de mantenimiento'];
-const deAgente=(v,id)=>id==='A0'?v.docs:v.docs.filter(d=>d.agente===id);
+const deAgente=(v,id)=>id==='A0'?v.docs:v.docs.filter(d=>d.agente===id||(id==='A4'&&d.tipo==='Guía de remisión'));
 
 export function tabDocumentos(v,ui,id){
   const todos=deAgente(v,id);

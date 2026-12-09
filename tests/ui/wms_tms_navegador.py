@@ -41,6 +41,9 @@ with sync_playwright() as p:
         pg.click(f'[data-tab="a4:{tab}"]'); pg.wait_for_timeout(500); pg.screenshot(path=f'/tmp/shots/b_a4_{tab}.png')
     # transporte
     api(pg,'avanzar',{'hasta':'2026-12-18'},'sistema')
+    for _ in range(80):
+        if ver(pg)['viajes']: break
+        pg.wait_for_timeout(3000)
     pg.goto('http://localhost:3111/#/agente/A5'); pg.wait_for_timeout(2500)
     pg.click('[data-v]'); pg.wait_for_timeout(6000)
     pg.screenshot(path='/tmp/shots/b_a5_sigue.png')

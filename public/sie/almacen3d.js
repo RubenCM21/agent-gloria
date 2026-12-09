@@ -21,6 +21,8 @@ function geometria(d){
     if(m){const z=d.z[m[1]],az=aislePos(z);return {x:d.x0+(Number(m[2])-0.5)*d.paso,y:nivelY(Number(m[3])),z,az,dir:Math.sign(z-az)||1,rack:true};}
     m=/^Q-(INSP|RET|RECH)-(\d+)$/.exec(ub);
     if(m){const r=d.zonas[m[1]],i=Number(m[2])-1,cols=Math.max(1,Math.floor(r.w/1.4));return {x:r.x+0.8+(i%cols)*1.4,y:0,z:r.z+0.8+Math.floor(i/cols)*1.25};}
+    m=/^DSP-(\d+)$/.exec(ub);
+    if(m){const r=d.zonas.DESPACHO,i=Number(m[1])-1,cols=Math.max(1,Math.floor(r.w/1.4));return {x:r.x+0.8+(i%cols)*1.4,y:0,z:r.z+0.8+Math.floor(i/cols)*1.25};}
     m=/-P(\d+)$/.exec(ub);
     if(m){const i=Number(m[1])-1;return {x:2.8+(i%30)*1.4,y:0,z:fondoRack+0.6+Math.floor(i/30)*1.3};}
     const z=d.zonas[ub==='RECEPCIÓN'?'RECEPCION':ub==='DESPACHO'?'DESPACHO':null];
