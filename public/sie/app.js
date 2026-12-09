@@ -2,6 +2,7 @@
 import {esc,soles,fecha,dplus,icono,datosTabla,avisar,hora} from './ui.js';
 import * as V from './vistas.js';
 import {animar} from './mapa.js';
+import {montarEscenas} from './escenas.js';
 import {relevantes,VERBOS} from './comun.js';
 
 const $=s=>document.querySelector(s);
@@ -213,6 +214,7 @@ function pintarContenido(){
   else html=V.torre(v,ui);
   el.main.className=`contenido v-${r.nombre}`;
   el.main.innerHTML=html;
+  montarEscenas(el.main,S);
   for(const s of el.main.querySelectorAll('details>summary'))if(abiertos.has(s.textContent))s.parentElement.open=true;
   const a=r.nombre==='agente'&&v.agentes?.find(x=>x.id===r.param);
   document.title=`${a?`${a.id} ${a.nombre}`:SECCIONES[r.nombre]||'Torre de control'} | Centro SIE`;
@@ -371,6 +373,7 @@ document.addEventListener('click',async e=>{
   if(d.avanzar)return accionar('avanzar',d.avanzar==='dia'?{dias:1}:{},'sistema',{mensaje:false}).then(r=>r.ok&&avisar(`Hoy es ${fecha(S.v.hoy)} (${dplus(S.v.d0,S.v.hoy)})`,'info'));
   if(d.ejemplo!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(S.v.escenarios[S.v.escenario].ejemplo);}
   if(d.decir!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(d.decir);}
+  if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};return pintarContenido();}
   if(d.etapa!==undefined){S.ui.etapa=S.ui.etapa===d.etapa?'':d.etapa;return pintarContenido();}
   if(d.verCaso){S.ui.caso=d.verCaso;location.hash='#/';return pintarContenido();}
   if(d.sistema)return accionar('sistema',{sistema:d.sistema,activo:d.valor==='true'},'sistema');

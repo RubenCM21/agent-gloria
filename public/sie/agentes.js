@@ -1,9 +1,9 @@
 // Un panel por agente: la información con la que trabaja, lo que hace solo y lo que espera de una persona.
 import {esc,soles,num,fecha,dplus,suma,icono,estado,tabla,barra,medidor,hora,sucesos} from './ui.js';
 import {corto,lineas,rol,f,chipAgente,nombreAgente,casoActual,relevantes,entradas,reglas,permisos,listaControles,unControl,barraAvance,listaExternos} from './comun.js';
-import {mapaSVG,estadoViaje} from './mapa.js';
+import {estadoViaje} from './mapa.js';
 
-const sec=(titulo,cuerpo,nota='')=>`<section><h2>${esc(titulo)}</h2>${nota?`<p class="nota">${nota}</p>`:''}${cuerpo}</section>`;
+const sec=(titulo,cuerpo)=>`<section><h2>${esc(titulo)}</h2>${cuerpo}</section>`;
 const cifras=lista=>`<dl class="cifras chicas">${lista.map(([t,val,nota,tono])=>`<div class="${tono||''}"><dt>${esc(t)}</dt><dd>${esc(val)}</dd>${nota?`<p>${esc(nota)}</p>`:''}</div>`).join('')}</dl>`;
 
 // ---------- A0 Orquestador ----------
@@ -33,17 +33,16 @@ export function panelA0(v,ui){
     ['reloj','Espera y avisa','Si falta algo (un lote, un cobro, un camión) deja el paso en espera y dice quién lo debe.',`${o.esperas.length} espera${o.esperas.length===1?'':'s'} ahora`],
     ['control','Llama a una persona','Solo en los seis controles. Si vence el plazo, escala. Un sistema caído no detiene al resto: se reintenta sin duplicar.',`${v.aprobaciones.length} pendiente${v.aprobaciones.length===1?'':'s'}`]];
   return `<section class="que-hace"><h2>Qué hace el orquestador</h2>
-      <p class="nota">No decide nada del negocio: no calcula precios, no promete fechas, no aprueba. Es el coordinador que hace que los siete agentes trabajen en orden.</p>
       <ul class="deberes">${deberes.map(([ic,t,d,n])=>`<li>${icono(ic)}<div><h3>${t}</h3><p>${d}</p><strong>${esc(n)}</strong></div></li>`).join('')}</ul></section>
     <section><h2>Un pedido de punta a punta</h2>
       ${v.casos.length>1?`<label class="selector">Caso <select data-caso>${v.casos.map(x=>`<option value="${x.id}" ${x.id===c.id?'selected':''}>${x.id} ${x.estado.toLowerCase()}</option>`).join('')}</select></label>`:''}
-      ${c?`<p class="nota">${esc(c.id)}: de la solicitud al cobro, quién tiene cada paso y por qué espera.</p>`:''}${recorrido(v,c)}</section>
-    <section><h2>Traspasos entre agentes, en vivo</h2><p class="nota">Cada fila es un mensaje de un agente a otro, con su regla. Se actualiza solo.</p>${mensajes(v,c)}</section>
+      ${recorrido(v,c)}</section>
+    <section><h2>Traspasos entre agentes, en vivo</h2>${mensajes(v,c)}</section>
     <section><h2>Quién espera a quién</h2>${tabla([{t:'Caso'},{t:'Paso'},{t:'Agente'},{t:'Espera a'},{t:'Qué falta'}],
       o.esperas.map(e=>[esc(e.caso||'General'),esc(e.etapa),chipAgente(v,e.agente),esc(e.quien),esc(e.que)]),{vacio:'No hay nada en espera: todo avanza.'})}</section>
-    <section><h2>Controles en cola</h2><p class="nota">Lo único que el orquestador no puede resolver solo. Cada uno tiene responsable y plazo.</p>${listaControles(v,{vacio:'Ningún control pendiente.'})}</section>
-    <section><h2>Datos que esperan del exterior</h2><p class="nota">El orquestador no puede inventar un depósito del banco ni la respuesta del cliente: los espera y los pide. Aquí los puedes registrar para simularlos.</p>${listaExternos(v,{vacio:'Nada se espera de afuera.'})}</section>
-    <section><h2>Sistemas conectados</h2><p class="nota">Apaga uno para ver que el paso queda en espera, se avisa una sola vez y se retoma al volver.</p>
+    <section><h2>Controles en cola</h2>${listaControles(v,{vacio:'Ningún control pendiente.'})}</section>
+    <section><h2>Datos que esperan del exterior</h2>${listaExternos(v,{vacio:'Nada se espera de afuera.'})}</section>
+    <section><h2>Sistemas conectados</h2>
       <ul class="sistemas">${Object.entries(v.sistemas).map(([n,on])=>`<li><span>${estado(on?'CUMPLIDO':'INCUMPLIDO',on?'En línea':'Caído')} <strong>${n}</strong></span><button class="boton suave" data-sistema="${n}" data-valor="${!on}">${on?'Simular caída':'Restablecer'}</button></li>`).join('')}</ul>
       ${v.cola.length?`<h3>Operaciones pendientes</h3>${tabla([{t:'ID'},{t:'Operación'},{t:'Espera a'},{t:'Desde'}],v.cola.map(q=>[q.id,esc(q.accion.replaceAll('_',' ')),esc(q.sistemas.join(', ')),fecha(q.creado)]))}`:''}
       <button class="boton suave" data-repetir>Reenviar el último evento (prueba de duplicado)</button></section>`;
@@ -101,7 +100,6 @@ export function panelAbastecimiento(v,ui){
       v.materiales.map(m=>[esc(m.nombre),num(m.stock),num(m.bruta),num(m.porRecibir),`<span class="${m.proyectado<m.reorden?'mal-texto':''}">${num(m.proyectado)}</span>`,num(m.reorden)]))}
       ${tabla([{t:'Orden'},{t:'Proveedor'},{t:'Ordenado',n:1},{t:'Aceptado',n:1},{t:'Importe',n:1},{t:'Llega'},{t:'Estado'}],
         v.compras.map(x=>[`<strong>${x.id}</strong>`,esc(x.proveedorNombre),num(x.cantidad),num(x.aceptada),soles(x.subtotal),f(v,x.eta),estado(x.estado,x.estado==='PARCIAL'?'Recepción parcial':undefined)]),{vacio:'Sin órdenes de compra: el stock proyectado alcanza.'})}
-      <p class="nota">Si un material queda bajo su punto de reorden, la orden sale sola hasta ${soles(v.politicas.compraAutomaticaMax)}; por encima la autoriza Gerencia (control C6).</p>
       <form data-forma="proponer_compra" class="en-linea"><label>Material<select name="material">${v.materiales.map(m=>`<option value="${m.id}">${esc(m.nombre)}</option>`).join('')}</select></label><label>Cantidad<input type="number" name="cantidad" min="1" value="12000"></label><button class="boton suave">Forzar una compra</button></form>`)}`;
 }
 
@@ -162,19 +160,38 @@ export function panelQM(v,ui){
 }
 
 // ---------- A4 Almacén ----------
-export function panelA4(v){
-  const reservado=id=>suma(v.reservas.filter(r=>r.lote===id),r=>r.cajas);
-  const preparaciones=v.casos.flatMap(c=>c.entregas.filter(e=>e.preparacion).map(e=>({c,e})));
-  const porAlmacen=v.almacenes.map(a=>({a,lotes:v.lotes.filter(l=>l.almacen===a.id&&l.cajas>0)})).filter(x=>x.lotes.length);
-  return `${sec('Dónde está cada lote',porAlmacen.map(({a,lotes})=>`<div class="almacen"><h3>${esc(a.nombre)} <small>${num(suma(lotes,l=>l.cajas))} cajas</small></h3>${tabla([{t:'Ubicación'},{t:'Lote'},{t:'Producto'},{t:'Físico',n:1},{t:'Reservado',n:1},{t:'Libre',n:1},{t:'Calidad'},{t:'Vence'}],
-      lotes.sort((x,y)=>(x.ubicacion||'').localeCompare(y.ubicacion||'')||x.vence.localeCompare(y.vence)).map(l=>[`<code>${esc(l.ubicacion||'—')}</code>`,`<strong class="etiqueta-lote">${esc(l.id)}</strong>`,esc(corto(v,l.producto)),num(l.cajas),num(reservado(l.id)),num(l.estado==='LIBERADO'?Math.max(0,l.cajas-reservado(l.id)):0),estado(l.estado),f(v,l.vence)]))}</div>`).join(''),
-      'Q-INSP es inspección, Q-RET retención y Q-RECH rechazo. Cuando Calidad decide, el WMS mueve el lote solo. Vence primero, sale primero.')}
-    ${sec('Control C5: ajustes que esperan al Jefe de Almacén',listaControles(v,{agente:'A4',vacio:'Sin ajustes pendientes. Una diferencia de hasta 2 cajas se ajusta sola y queda registrada.'}))}
-    ${sec('Preparación de entregas',tabla([{t:'Preparación'},{t:'Caso'},{t:'Entrega'},{t:'Qué se saca y de dónde'},{t:'Estado'}],preparaciones.map(({c,e})=>[e.preparacion.id,c.id,e.n,e.preparacion.lineas.map(l=>`${num(l.cajas)} de ${esc(corto(v,l.producto))}: ${esc(l.lote)} en <code>${esc(l.ubicacion||l.almacen)}</code>`).join('<br>'),estado(e.estado)]),{vacio:'Aún no se prepara ninguna entrega. Se prepara sola desde un día antes.'}),'Picking y packing los genera el agente cuando el lote está liberado, reservado, vigente y con el pago requerido.')}
-    ${sec('Conteo cíclico',`<form data-forma="conteo" class="en-linea"><label>Lote<select name="lote">${v.lotes.filter(l=>l.cajas>0).map(l=>`<option>${esc(l.id)}</option>`).join('')}</select></label><label>Cantidad contada<input type="number" name="contado" min="0" required></label><button class="boton suave">Registrar conteo</button></form>`,'Dentro de 2 cajas de diferencia el ajuste es automático; de más, se abre el control C5.')}`;
+const pestanas=(ui,clave,lista,def)=>{
+  const act=(ui.tab||{})[clave]||def;
+  return {act,html:`<nav class="pestanas" role="tablist">${lista.map(([k,t])=>`<button role="tab" data-tab="${clave}:${k}" aria-selected="${k===act}">${esc(t)}</button>`).join('')}</nav>`};
+};
+const TIPO_MOV={APERTURA:'Saldo inicial',INGRESO:'Ingreso',REUBICAR:'Reubicación',SALIDA:'Salida',TRASLADO:'Traslado',AJUSTE:'Ajuste'};
+
+// ---------- A4 Almacenes (WMS) ----------
+export function panelA4(v,ui){
+  const T=pestanas(ui,'a4',[['3d','Almacén 3D'],['inv','Inventario'],['mov','Movimientos'],['sal','Salidas y conteo']],'3d');
+  const ajustes=v.aprobaciones.some(a=>a.agente==='A4')?sec('Ajustes por autorizar',listaControles(v,{agente:'A4'})):'';
+  let cuerpo;
+  if(T.act==='3d')cuerpo=`<div class="e3d-marco" data-escena="wms"></div>`;
+  else if(T.act==='inv'){
+    cuerpo=v.wms.almacenes.map(a=>{
+      const p=v.wms.palets.filter(x=>x.almacen===a.id).sort((x,y)=>x.vence.localeCompare(y.vence)||x.ubicacion.localeCompare(y.ubicacion));
+      return p.length?`<section class="almacen"><h2>${esc(a.nombre)} <small>${num(a.cajas)} cajas · ${a.paletas} paletas · ${a.ocupacion} % del rack</small></h2>${tabla([{t:'HU'},{t:'Producto'},{t:'Lote'},{t:'Cajas',n:1},{t:'Ubicación'},{t:'Calidad'},{t:'Vence'}],
+        p.map(x=>[`<code>${esc(x.id)}</code>`,esc(x.nombre),`<strong class="etiqueta-lote">${esc(x.lote)}</strong>${x.fefo?' <span class="chip-fefo">sale primero</span>':''}`,num(x.cajas),`<code>${esc(x.ubicacion)}</code>`,estado(x.estado),f(v,x.vence)]))}</section>`:'';
+    }).join('');
+  }else if(T.act==='mov'){
+    const l=v.wms.movimientos,ver=ui.todo?l:l.slice(0,60);
+    cuerpo=`<section><h2>Movimientos <small>${v.wms.totalMovimientos} registrados</small></h2>${tabla([{t:'Fecha'},{t:'Movimiento'},{t:'HU'},{t:'Lote'},{t:'Desde'},{t:'Hacia'},{t:'Cajas',n:1},{t:'Motivo'}],
+      ver.map(m=>[fecha(m.fecha),TIPO_MOV[m.tipo]||esc(m.tipo),`<code>${esc(m.hu)}</code>`,esc(m.lote),`<code>${esc(m.desde)}</code>`,`<code>${esc(m.hacia)}</code>`,num(m.cajas),esc(m.motivo)+(m.ref?` <small>${esc(m.ref)}</small>`:'')]),{vacio:'Sin movimientos.'})}
+      ${l.length>60&&!ui.todo?`<button class="boton suave" data-todo>Ver los ${l.length} movimientos</button>`:''}</section>`;
+  }else{
+    const preparaciones=v.casos.flatMap(c=>c.entregas.filter(e=>e.preparacion).map(e=>({c,e})));
+    cuerpo=`${sec('Preparación de entregas',tabla([{t:'Preparación'},{t:'Caso'},{t:'Entrega'},{t:'Qué se saca y de dónde'},{t:'Estado'}],preparaciones.map(({c,e})=>[e.preparacion.id,c.id,e.n,e.preparacion.lineas.map(l=>`${num(l.cajas)} de ${esc(corto(v,l.producto))}: ${esc(l.lote)} en <code>${esc(l.ubicacion||l.almacen)}</code>`).join('<br>'),estado(e.estado)]),{vacio:'Aún no se prepara ninguna entrega.'}))}
+    ${sec('Conteo cíclico',`<form data-forma="conteo" class="en-linea"><label>Lote<select name="lote">${v.lotes.filter(l=>l.cajas>0).map(l=>`<option>${esc(l.id)}</option>`).join('')}</select></label><label>Cantidad contada<input type="number" name="contado" min="0" required></label><button class="boton suave">Registrar conteo</button></form>`)}`;
+  }
+  return `${T.html}${ajustes}${cuerpo}`;
 }
 
-// ---------- A5 Transporte ----------
+// ---------- A5 Transporte (TMS) ----------
 function gps(est){return est.punto?`${est.punto[0].toFixed(4)}, ${est.punto[1].toFixed(4)}`:'—';}
 function tarjetaViaje(v,x){
   const clave=`${x.caso}:${x.n}`,est=estadoViaje(x.viaje,Date.now()+(v.offset||0));
@@ -183,30 +200,26 @@ function tarjetaViaje(v,x){
     <p class="viaje-tiempos"><strong data-prog="${esc(clave)}">${Math.floor(x.rastreo.progreso)} %</strong> <span data-resta="${esc(clave)}">${Math.ceil(x.rastreo.restanteMin)} min por recorrer</span></p>
     <dl class="viaje-datos"><div><dt>Salió</dt><dd>${esc(x.ruta.salida)}</dd></div><div><dt>Hora en ruta</dt><dd data-hora="${esc(clave)}">${est.hora}</dd></div><div><dt>Llega</dt><dd data-eta="${esc(clave)}">${est.eta}</dd></div><div><dt>Ventana</dt><dd>${x.ventana.desde}–${x.ventana.hasta}</dd></div></dl>
     <dl class="viaje-datos sensores"><div><dt>GPS</dt><dd data-gps="${esc(clave)}">${gps(est)}</dd></div><div><dt>Velocidad</dt><dd><span data-vel="${esc(clave)}">${x.sensores.velocidad}</span> km/h</dd></div><div><dt>Temperatura</dt><dd><span data-temp="${esc(clave)}">${x.sensores.temperatura}</span> °C</dd></div><div><dt>Ruta</dt><dd>${esc(x.rastreo.nombreRuta)}</dd></div></dl>
-    <p class="nota">${x.carga.cajas} cajas, ${num(x.carga.kg)} kg (${x.carga.uso.peso} % del peso). Lotes: ${x.lineas.map(l=>`${esc(l.lote)} (${l.cajas})`).join(', ')}. Guía ${esc(x.guia)}.</p>
     ${x.viaje.incidentes.length?`<ul class="incidentes">${x.viaje.incidentes.map(i=>`<li>${icono('alerta')}${esc(i.hora)}: ${i.tipo==='BLOQUEO'?'vía bloqueada':'tráfico'} en ${esc(i.desde)}; sigue por ${esc(i.hacia)}, llega ${esc(i.etaNueva)}.</li>`).join('')}</ul>`:''}
     <div class="acciones"><button class="boton suave chico" data-incidente="${esc(x.caso)}:${x.n}:TRAFICO">Simular tráfico</button><button class="boton suave chico" data-incidente="${esc(x.caso)}:${x.n}:BLOQUEO">Simular vía bloqueada</button></div></article>`;
 }
-export function panelA5(v){
-  const viajes=v.viajes.map(x=>({clave:`${x.caso}:${x.n}`,placa:x.vehiculo.placa,cliente:x.cliente,clienteId:x.clienteId,rutaId:x.rutaId,viaje:x.viaje}));
-  const rutas=v.clientes.filter(c=>v.mapa.rutas[c.id]?.length);
-  return `${sec('Camiones en ruta, en vivo',`<div class="mapa-y-viajes"><div>${mapaSVG(v,{viajes,ahoraSrv:Date.now()+(v.offset||0)})}
-      <ul class="leyenda"><li><i class="l-ruta en-uso"></i>Ruta que sigue el camión</li><li><i class="l-ruta"></i>Otras opciones del cliente</li><li><i class="l-camion"></i>Camión (GPS)</li></ul></div>
-      <div class="viajes">${v.viajes.length?v.viajes.map(x=>tarjetaViaje(v,x)).join(''):'<p class="vacio">Ningún camión en ruta ahora. Salen solos el día comprometido, con su guía emitida.</p>'}</div></div>`,'La posición, la hora de llegada y la temperatura se recalculan en vivo. Al llegar al destino el TMS registra la entrega, la firma del acta y dispara la factura.')}
-    ${sec('Flota',`<div class="flota">${v.flota.map(k=>`<article class="vehiculo ${k.estado}"><header><div><h3>${esc(k.placa)}</h3><small>${esc(k.nombre)}, ${esc(k.conductor)}</small></div>${estado(k.estado)}</header>
-      <p class="nota">Capacidad ${num(k.kg)} kg, ${k.m3} m³${k.frio?', con frío':''}.</p>
-      ${k.entrega?`<div class="vehiculo-carga"><p><strong>${esc(k.entrega.cliente)}</strong><br><small>${esc(k.entrega.destino)}</small></p>
-        ${medidor(k.entrega.carga.kg,k.kg,{etiqueta:`Peso ${k.entrega.carga.uso.peso} %`})}<small>${k.entrega.carga.cajas} cajas, ${num(k.entrega.carga.kg)} kg (${k.entrega.carga.uso.peso} % del peso, ${k.entrega.carga.uso.volumen} % del volumen)</small>
-        <small>Guía ${esc(k.entrega.guia||'—')}, ruta ${esc(k.entrega.ruta)}, sale ${esc(k.entrega.salida)}, llega ${esc(k.entrega.llegada)}</small>
-        <small>${k.entrega.lineas.map(l=>`${esc(l.lote)}: ${l.cajas}`).join(', ')}</small></div>`:'<p class="vacio">Sin carga asignada.</p>'}</article>`).join('')}</div>`,'Se elige el vehículo por peso, volumen y frío. Un camión no recibe dos entregas el mismo día.')}
-    ${sec('Cargas y entregas',tabla([{t:'Entrega'},{t:'Cliente'},{t:'Carga'},{t:'Vehículo'},{t:'Salida'},{t:'Llegada'},{t:'Estado'},{t:'Comprobantes'}],
+export function panelA5(v,ui){
+  const T=pestanas(ui,'a5',[['vivo','En vivo'],['viajes','Viajes'],['flota','Flota'],['rutas','Rutas']],'vivo');
+  let cuerpo;
+  if(T.act==='vivo')cuerpo=`<div class="e3d-marco" data-escena="tms"></div>
+    ${v.viajes.length?`<div class="viajes">${v.viajes.map(x=>tarjetaViaje(v,x)).join('')}</div>`:''}`;
+  else if(T.act==='viajes')cuerpo=sec('Viajes y entregas',tabla([{t:'Entrega'},{t:'Cliente'},{t:'Carga'},{t:'Vehículo'},{t:'Salida'},{t:'Llegada'},{t:'Estado'},{t:'Comprobantes'}],
       v.envios.map(x=>[`${esc(x.caso)} E${x.n}<br><small>${f(v,x.fecha)}</small>`,esc(x.cliente),`${num(x.carga.cajas)} cajas<br><small>${num(x.carga.kg)} kg, ${x.carga.m3} m³${x.carga.frio?', con frío':''}</small>`,x.placa?esc(x.placa):'—',x.salida||'—',
         x.llegadaReal?`<strong>${x.llegadaReal}</strong>${x.tarde?' <span class="mal-texto">con atraso</span>':''}<br><small>estimada ${esc(x.llegadaEstimada||'—')}</small>`:esc(x.llegadaEstimada||'—'),estado(x.estado),
-        x.documentos.map(d=>`${esc(d.tipo)}: ${d.id?`<strong>${esc(d.id)}</strong>`:'<small>pendiente</small>'}${d.id?`<br><small>${esc(d.detalle)}</small>`:''}`).join('<br>')]),{vacio:'Sin entregas programadas.'}),'Al final: hora real de entrega, quién recibió, acta firmada y factura.')}
-    ${sec('Rutas por cliente',rutas.map(c=>`<h3>${esc(c.nombre)} <small>ventana ${c.ventana.desde}–${c.ventana.hasta}</small></h3>${tabla([{t:'Ruta'},{t:'Distancia',n:1},{t:'Tiempo',n:1},{t:'Tráfico'},{t:'Rol'}],
-      v.mapa.rutas[c.id].map(r=>[esc(r.nombre),`${r.km} km`,`${r.viajeMin} min`,esc(r.trafico),r.principal?estado('VIGENTE','Establecida'):'Alternativa']))}`).join(''),'Cada cliente tiene su ruta establecida. Si con ella no llega en su ventana, el agente toma la alternativa que sí llega.')}
-    ${sec('Incidentes en ruta',`<p class="nota">Desde cada camión en vivo puedes simular tráfico o una vía bloqueada. El agente recalcula desde donde está el camión, avisa al agente comercial y, si ya no llega en la ventana, pide pactar otra hora con el cliente.</p>`)}
-    <p class="nota"><a href="#/laboratorio">Probar rutas, ventanas y retrasos en el laboratorio</a></p>`;
+        x.documentos.map(d=>`${esc(d.tipo)}: ${d.id?`<strong>${esc(d.id)}</strong>`:'<small>pendiente</small>'}${d.id?`<br><small>${esc(d.detalle)}</small>`:''}`).join('<br>')]),{vacio:'Sin entregas programadas.'}));
+  else if(T.act==='flota')cuerpo=sec('Flota',`<div class="flota">${v.flota.map(k=>`<article class="vehiculo ${k.estado}"><header><div><h3>${esc(k.placa)}</h3><small>${esc(k.nombre)}, ${esc(k.conductor)}</small></div>${estado(k.estado)}</header>
+      <p class="nota">${num(k.kg)} kg · ${k.m3} m³${k.frio?' · frío':''}</p>
+      ${k.entrega?`<div class="vehiculo-carga"><p><strong>${esc(k.entrega.cliente)}</strong><br><small>${esc(k.entrega.destino)}</small></p>
+        ${medidor(k.entrega.carga.kg,k.kg,{etiqueta:`Peso ${k.entrega.carga.uso.peso} %`})}<small>${k.entrega.carga.cajas} cajas, ${num(k.entrega.carga.kg)} kg</small>
+        <small>Guía ${esc(k.entrega.guia||'—')}, ${esc(k.entrega.ruta)}, sale ${esc(k.entrega.salida)}, llega ${esc(k.entrega.llegada)}</small></div>`:'<p class="vacio">Sin carga asignada.</p>'}</article>`).join('')}</div>`);
+  else cuerpo=sec('Rutas por cliente',v.clientes.filter(c=>v.mapa.rutas[c.id]?.length).map(c=>`<h3>${esc(c.nombre)} <small>ventana ${c.ventana.desde}–${c.ventana.hasta}</small></h3>${tabla([{t:'Ruta'},{t:'Distancia',n:1},{t:'Tiempo',n:1},{t:'Tráfico'},{t:'Rol'}],
+      v.mapa.rutas[c.id].map(r=>[esc(r.nombre),`${r.km} km`,`${r.viajeMin} min`,esc(r.trafico),r.principal?estado('VIGENTE','Establecida'):'Alternativa']))}`).join(''));
+  return `${T.html}${cuerpo}`;
 }
 
 // ---------- Contabilidad (estados derivados del libro) ----------
@@ -215,8 +228,7 @@ const val=x=>x===null||x===undefined?ND:soles(x);
 function panelContable(c){
   const r=c.resultados,s=c.situacion,fl=c.flujo,p=c.proyeccion;
   const cuadra=Object.values(c.cuadra).every(Boolean);
-  return `<p class="nota">${cuadra?estado('VIGENTE','Libro y balance cuadran'):estado('BLOQUEADA','Descuadre detectado')} ${c.totalAsientos} asientos. Cada asiento exige debe = haber.</p>
-  <div class="dos"><div><h3>Estado de resultados</h3>${tabla([{t:'Concepto'},{t:'Importe',n:1}],[
+  return `<div class="dos"><div><h3>Estado de resultados</h3>${tabla([{t:'Concepto'},{t:'Importe',n:1}],[
       ['Ventas netas',val(r.ventas)],['Costo de ventas',val(r.costoVentas)],['<strong>Utilidad bruta</strong>',`<strong>${val(r.utilidadBruta)}</strong>`],
       ['Margen bruto',r.margenBruto===null?ND:`${r.margenBruto} %`],['Gastos operativos',ND],['<strong>Resultado del periodo</strong>',`<strong>${val(r.resultado)}</strong>`]])}</div>
     <div><h3>Flujo de efectivo (histórico)</h3>${tabla([{t:'Concepto'},{t:'Importe',n:1}],[

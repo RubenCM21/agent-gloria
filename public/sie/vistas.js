@@ -62,10 +62,10 @@ export function torre(v,ui){
   </dl>
   <div class="dos">
     <section aria-labelledby="t-ctl"><h2 id="t-ctl">Controles: lo que decide una persona</h2>${listaControles(v,{vacio:'Nada espera a una persona. Los agentes siguen solos.'})}
-      ${externos(v).length?`<h3>Datos que llegan de afuera</h3><p class="nota">El banco, el cliente o el proveedor: los agentes no pueden inventarlos.</p>${listaExternos(v)}`:''}
+      ${externos(v).length?`<h3>Datos que llegan de afuera</h3>${listaExternos(v)}`:''}
       ${viajes.length?`<h3>Camiones en ruta</h3><ul class="viajes-mini">${viajes.map(x=>{const k=`${x.caso}:${x.n}`;return `<li><span>${esc(x.vehiculo.placa)} a ${esc(x.cliente)}</span><div class="avance"><span data-barra="${esc(k)}" style="width:${x.rastreo.progreso}%"></span></div><b data-prog="${esc(k)}">${Math.floor(x.rastreo.progreso)} %</b><small>llega <span data-eta="${esc(k)}">${esc(estadoViaje(x.viaje,Date.now()+(v.offset||0)).eta)}</span></small></li>`;}).join('')}</ul>`:''}</section>
     <section aria-labelledby="t-porque"><h2 id="t-porque">${etapa?`${esc(etapa.nombre)}: por qué`:'Qué pasó y por qué'}</h2>
-      ${etapa?`<p class="nota">${esc(etapa.detalle)}. <button class="enlace" data-etapa="">Ver todo</button></p>`:'<p class="nota">Toca un registro para ver la regla y los datos usados.</p>'}
+      ${etapa?`<p class="nota">${esc(etapa.detalle)}. <button class="enlace" data-etapa="">Ver todo</button></p>`:''}
       ${sucesos(deEtapa,v.agentes,'Este paso todavía no tiene registros.')}
       ${!etapa&&delCaso.length>10?'<p><a href="#/bitacora">Ver la bitácora completa</a></p>':''}</section>
   </div>
@@ -80,36 +80,30 @@ export function agente(v,ui,id){
   if(!a||!PANELES[id])return '<p class="vacio">Ese agente no existe.</p>';
   const eventos=relevantes(v.eventos.filter(e=>e.agente===id)).reverse();
   const pend=v.aprobaciones.filter(x=>x.agente===id);
-  const entrada=`<section class="entrada"><h2>Con qué información trabaja</h2>${entradas(a)}</section>`;
-  return `<header class="agente-cab"><span class="agente-codigo">${a.id}</span><div><h1>${esc(a.nombre)}</h1><p>${esc(a.proposito)}</p><p class="nota">Responsable humano: <strong>${esc(a.responsable)}</strong>. Trabaja sobre ${esc(a.sistema)}.</p></div></header>
+  const entrada=`<section class="entrada">${entradas(a)}</section>`;
+  return `<header class="agente-cab"><span class="agente-codigo">${a.id}</span><div><h1>${esc(a.nombre)}</h1></div></header>
     ${(pend.length||externos(v,{agente:id}).length)&&id!=='A0'?`<section class="agente-trabajo"><h2>Esperando a una persona o al exterior</h2>${pend.length?`<ul class="pendientes">${pend.map(c=>unControl(v,c)).join('')}</ul>`:''}${listaExternos(v,{agente:id})}</section>`:''}
-    ${id==='A0'?'':entrada}
     ${PANELES[id](v,ui)}
-    ${id==='A0'?entrada:''}
-    <section class="limites"><h2>Reglas y límites</h2>${reglas(a)}${permisos(a)}</section>
-    <section><h2>Qué hizo y por qué</h2>${sucesos(eventos.slice(0,ui.todo?200:8),v.agentes,'Este agente todavía no actuó.')}${eventos.length>8&&!ui.todo?`<button class="boton suave" data-todo>Ver los ${eventos.length} registros</button>`:''}</section>`;
+    <section><h2>Qué hizo y por qué</h2>${sucesos(eventos.slice(0,ui.todo?200:8),v.agentes,'Este agente todavía no actuó.')}${eventos.length>8&&!ui.todo?`<button class="boton suave" data-todo>Ver los ${eventos.length} registros</button>`:''}</section>
+    <details class="ficha"><summary>Ficha del agente</summary><p>${esc(a.proposito)} Responsable: ${esc(a.responsable)}. Sistema: ${esc(a.sistema)}.</p>${entrada}<section class="limites">${reglas(a)}${permisos(a)}</section></details>`;
 }
 
 // ---------- Controles ----------
 export function controles(v){
-  return `<h1>Controles</h1><p class="nota">Un agente trabaja solo con reglas. Una persona decide únicamente en estos seis controles, y cada decisión queda con quién, cuándo y por qué.</p>
+  return `<h1>Controles</h1>
     <section><h2>Los seis controles</h2>${tabla([{t:'Control'},{t:'Decide'},{t:'Lo pide'},{t:'Por qué es control'},{t:'Pendientes',n:1},{t:'Decididos',n:1}],
       v.controles.map(c=>[`<span class="chip-control">${esc(c.id)}</span> ${esc(c.nombre)}`,c.roles.map(r=>esc(rol(v,r))).join(' o '),chipAgente(v,c.agente),esc(c.por),`<strong class="${c.pendientes?'aviso-texto':''}">${c.pendientes}</strong>`,c.decididas]))}</section>
-    <section><h2>Pendientes</h2>${listaControles(v,{vacio:'No hay nada pendiente.'})}
-      <p class="nota">Atención personal: reclamos, anulaciones o un cambio que el cliente rechazó. No son controles; los resuelve una persona porque el agente no puede decidirlos.</p></section>
+    <section><h2>Pendientes</h2>${listaControles(v,{vacio:'No hay nada pendiente.'})}</section>
     <section><h2>Decididos</h2>${tabla([{t:'Decisión'},{t:'Resultado'},{t:'Motivo'},{t:'Quién'},{t:'Fecha'}],
-      v.decididas.map(a=>[`${a.esControl?`<span class="chip-control">${esc(a.control)}</span> `:''}${esc(a.titulo)}<br><small>${esc(a.id)}${a.caso?`, ${esc(a.caso)}`:''}</small>`,a.estado==='ANULADA'?estado('ANULADA','Ya no aplica'):esc(a.decision?.texto||''),esc(a.decision?.motivo||''),esc(a.decision?.por||'Sistema'),fecha(a.decision?.fecha)]),{vacio:'Todavía no se decide nada.'})}</section>
-    <section><h2>Lo que NO es un control</h2><p class="nota">Estas cosas las hacen los agentes por regla, sin pedir permiso:</p><ul class="sin-control">
-      <li>Descuento hasta 5 %, ofrecer alternativas y reservar stock.</li><li>Programar y ejecutar preventivos, abrir la orden correctiva de una falla.</li><li>Producir la orden el día programado.</li>
-      <li>Comprar materiales y pagar facturas que coinciden, hasta ${soles(v.politicas.compraAutomaticaMax)}.</li><li>Preparar, emitir la guía, despachar, seguir al camión y registrar la entrega.</li><li>Facturar con la prueba de entrega, cobrar y conciliar.</li></ul></section>`;
+      v.decididas.map(a=>[`${a.esControl?`<span class="chip-control">${esc(a.control)}</span> `:''}${esc(a.titulo)}<br><small>${esc(a.id)}${a.caso?`, ${esc(a.caso)}`:''}</small>`,a.estado==='ANULADA'?estado('ANULADA','Ya no aplica'):esc(a.decision?.texto||''),esc(a.decision?.motivo||''),esc(a.decision?.por||'Sistema'),fecha(a.decision?.fecha)]),{vacio:'Todavía no se decide nada.'})}</section>`;
 }
 
 // ---------- Indicadores ----------
 export function indicadores(v,ui){
   const g=v.gerencial,c=casoActual(v,ui.caso),m=c?.cumplimiento;
   const dis=[...g.activos].sort((a,b)=>a.disponibilidad-b.disponibilidad);
-  return `<h1>Indicadores</h1><p class="nota">Se calculan en cada pantalla con lo que registraron los agentes. Ninguno se escribe a mano.</p>
-    <section><h2>Resumen ejecutivo</h2><p class="nota">La IA redacta a partir de los hechos del caso. Si menciona una cifra que no está en los datos, se descarta.</p>
+  return `<h1>Indicadores</h1>
+    <section><h2>Resumen ejecutivo</h2>
       ${c?`<button class="boton" data-resumen="${c.id}" ${ui.resumiendo?'disabled':''}>${ui.resumiendo?'Redactando…':`Redactar resumen de ${c.id}`}</button>`:'<p class="vacio">Aún no hay casos.</p>'}
       ${ui.resumen?`<div class="resumen"><p>${esc(ui.resumen.texto)}</p><p class="firma">${ui.resumen.motor==='determinista'?`Texto armado con reglas${ui.resumen.rechazo?`: ${esc(ui.resumen.rechazo)}`:''}.`:`Redactado por ${esc(ui.resumen.motor)} y verificado contra los datos.`}</p><details><summary>Hechos usados</summary><ul>${ui.resumen.hechos.map(h=>`<li>${esc(h)}</li>`).join('')}</ul></details></div>`:''}</section>
     <section><h2>Indicadores con su fórmula</h2>${tabla([{t:'Indicador'},{t:'Valor'},{t:'Cómo se calcula'},{t:'Fuente'}],g.tarjetas.map(t=>[esc(t.nombre),`<strong class="${t.tono==='mal'?'mal-texto':t.tono==='bien'?'bien-texto':''}">${esc(t.valor)}</strong>`,esc(t.formula),esc(t.fuente)]))}</section>
@@ -124,7 +118,7 @@ export function bitacora(v,ui){
   const fAg=ui.filtroAgente||'',fNiv=ui.filtroNivel||'',fCaso=ui.filtroCaso||'';
   const lista=v.eventos.filter(e=>(!fAg||e.agente===fAg||e.para===fAg)&&(!fNiv||e.nivel===fNiv)&&(!fCaso||e.caso===fCaso)).slice().reverse();
   const opcion=(val,t,sel)=>`<option value="${esc(val)}" ${val===sel?'selected':''}>${esc(t)}</option>`;
-  return `<h1>Bitácora</h1><p class="nota">Registro de solo agregar: hora, de qué agente a cuál, regla, datos usados, actor y quién autoriza.</p>
+  return `<h1>Bitácora</h1>
     <div class="filtros"><label>Agente<select data-filtro="filtroAgente">${opcion('','Todos',fAg)}${v.agentes.map(a=>opcion(a.id,`${a.id} ${a.nombre}`,fAg)).join('')}</select></label>
       <label>Tipo<select data-filtro="filtroNivel">${opcion('','Todos',fNiv)}${Object.entries(NIVELES).map(([k,t])=>opcion(k,t,fNiv)).join('')}</select></label>
       <label>Caso<select data-filtro="filtroCaso">${opcion('','Todos',fCaso)}${v.casos.map(c=>opcion(c.id,c.id,fCaso)).join('')}</select></label>
@@ -158,7 +152,7 @@ export function laboratorio(v,ui){
   const r=ui.lab.ruta,k=ui.lab.cotejo,b=ui.lab.banco;
   const paradas=ui.lab.rutaDatos?.paradas||PARADAS.map(([nombre,viaje,servicio,desde,hasta,cajas])=>({nombre,viaje,servicio,desde,hasta,cajas}));
   const rd=ui.lab.rutaDatos||{inicio:'08:00',retraso:{parada:'Tienda B',minutos:20},vehiculo:{kg:1000,m3:4},caja:{kg:10,m3:0.04}};
-  return `<h1>Laboratorio</h1><p class="nota">Cambia los datos y prueba las reglas. Nada de esto modifica el caso en curso.</p>
+  return `<h1>Laboratorio</h1>
     <section><h2>Rutas, ventanas y capacidad</h2>
       <form data-forma="lab_ruta"><div class="en-linea"><label>Salida<input name="inicio" type="time" value="${esc(rd.inicio)}"></label><label>Vehículo kg<input name="kg" type="number" value="${rd.vehiculo.kg}"></label><label>Vehículo m³<input name="m3" type="number" step="0.1" value="${rd.vehiculo.m3}"></label>
         <label>kg por caja<input name="cajaKg" type="number" step="0.1" value="${rd.caja.kg}"></label><label>m³ por caja<input name="cajaM3" type="number" step="0.001" value="${rd.caja.m3}"></label></div>
@@ -170,7 +164,7 @@ export function laboratorio(v,ui){
     <section><h2>Cotejo a tres vías</h2><form data-forma="lab_cotejo" class="en-linea">
       ${[['cantidadOC','Orden (cantidad)',100],['precioOC','Precio orden',5],['recibida','Recibido',90],['facturada','Facturado',100],['precioFactura','Precio factura',5]].map(([n,t,d])=>`<label>${t}<input name="${n}" type="number" step="0.01" value="${ui.lab.cotejoDatos?.[n]??d}"></label>`).join('')}<button class="boton">Cotejar</button></form>
       ${k?`<div class="resultado">${estado(k.ok?'CUMPLIDO':'INCUMPLIDO',k.ok?'Coincide: puede aprobarse':'Bloqueada')}<p>Pagable: ${num(k.pagable)} unidades, ${soles(k.montoPagableSinIgv)} sin IGV de ${soles(k.montoFacturaSinIgv)} facturados.</p>${k.diferencias.length?`<ul>${k.diferencias.map(d=>`<li>${esc(d.texto)} (${soles(d.monto)})</li>`).join('')}</ul>`:''}<p class="firma">Regla: sin recepción aceptada o con diferencia no se paga.</p></div>`:''}</section>
-    <section><h2>Conciliación bancaria</h2><p class="nota">Una fila por movimiento: referencia; fecha; importe; tipo (INGRESO o EGRESO).</p>
+    <section><h2>Conciliación bancaria</h2>
       <form data-forma="lab_banco"><div class="dos"><label>ERP<textarea name="erp" rows="6">${esc(ui.lab.bancoDatos?.erp??'OP-001;2026-12-15;1500;INGRESO\nOP-002;2026-12-15;900;INGRESO\nOP-003;2026-12-16;4600;EGRESO\nOP-004;2026-12-16;700;INGRESO\nOP-005;2026-12-17;300;INGRESO')}</textarea></label>
         <label>Banco<textarea name="banco" rows="6">${esc(ui.lab.bancoDatos?.banco??'OP-001;2026-12-15;1500;INGRESO\nOP-002;2026-12-15;880;INGRESO\nOP-003;2026-12-22;4600;EGRESO\nOP-005;2026-12-17;300;INGRESO\nOP-005;2026-12-17;300;INGRESO\nOP-009;2026-12-18;120;INGRESO')}</textarea></label></div>
         <div class="en-linea"><label>Tolerancia en soles<input name="toleranciaImporte" type="number" step="0.01" value="0"></label><label>Tolerancia en días<input name="toleranciaDias" type="number" value="2"></label><button class="boton">Conciliar</button></div></form>
@@ -230,7 +224,7 @@ export function portalCliente(v){
     ${casos.length?casos.map(c=>{const paso=pasoCliente(c);return `<section class="pedido-cliente"><h2>${c.pedido?`Pedido ${esc(c.pedido.id)}`:`Cotización ${esc(c.cotizacion?.id||c.id)}`} ${estado(c.estado)}</h2>
       ${paso>=0?`<ol class="pasos-cliente">${PASOS_CLIENTE.map((p,i)=>`<li class="${i<paso?'hecho':i===paso?'actual':''}"><span>${i<paso?icono('listo'):i+1}</span>${p}</li>`).join('')}</ol>`:''}
       ${c.cotizacion?`<p>${esc(frase(v,c.cotizacion.lineas))}. <strong>${soles(c.pedido?.total??c.cotizacion.total)}</strong> con IGV${c.cotizacion.descuento?`, descuento ${c.cotizacion.descuento} %`:''}.</p>`:''}
-      ${!c.pedido&&c.opciones.length&&c.estado==='ABIERTO'?`<p class="nota">Estas son las formas en que podemos entregarte. Ya verificamos que se pueden cumplir.</p><div class="alternativas">${c.opciones.map(o=>`<article class="${c.aceptacion===o.id?'elegida':''}"><h3>${o.id}) ${esc(o.titulo)}</h3><ul>${o.entregas.map(e=>`<li>${fecha(e.fecha)}: ${esc(lineas(v,e.lineas))}</li>`).join('')}</ul><button class="boton ${c.aceptacion===o.id?'':'suave'}" data-decir="Opción ${o.id}">${c.aceptacion===o.id?'Elegida':'Elegir'}</button></article>`).join('')}</div>${c.aceptacion?'<button class="boton" data-decir="Confirmo el pedido">Confirmar el pedido</button>':''}`:''}
+      ${!c.pedido&&c.opciones.length&&c.estado==='ABIERTO'?`<div class="alternativas">${c.opciones.map(o=>`<article class="${c.aceptacion===o.id?'elegida':''}"><h3>${o.id}) ${esc(o.titulo)}</h3><ul>${o.entregas.map(e=>`<li>${fecha(e.fecha)}: ${esc(lineas(v,e.lineas))}</li>`).join('')}</ul><button class="boton ${c.aceptacion===o.id?'':'suave'}" data-decir="Opción ${o.id}">${c.aceptacion===o.id?'Elegida':'Elegir'}</button></article>`).join('')}</div>${c.aceptacion?'<button class="boton" data-decir="Confirmo el pedido">Confirmar el pedido</button>':''}`:''}
       ${c.entregas.length?`<div class="entregas-cliente">${c.entregas.map(e=>tarjetaEntrega(v,c,e)).join('')}</div>`:''}
       ${c.cambios.map(x=>`<div class="resultado"><p><strong>Necesitamos tu respuesta.</strong> La entrega ${x.entrega} pasaría del ${fecha(x.fechaActual)} al ${fecha(x.fechaNueva)}.</p><div class="acciones"><button class="boton" data-decir="Acepto la nueva fecha">Aceptar</button> <button class="boton suave" data-decir="No acepto">No aceptar</button></div></div>`).join('')}
       ${c.facturas.length?tabla([{t:'Factura'},{t:'Total',n:1},{t:'Saldo',n:1},{t:'Vence'},{t:'Estado'}],c.facturas.map(x=>[esc(x.id),soles(x.total),soles(x.saldo),fecha(x.vence),estado(x.estado)])):''}

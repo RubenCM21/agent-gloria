@@ -674,3 +674,46 @@ code{font:600 12.5px ui-monospace,Consolas,monospace;background:#edf0f6;border-r
 .barra .marca>span:last-child{white-space:nowrap;font-size:14px}
 
 .nd{color:#6b7280;font-style:italic;font-size:12px;border-bottom:1px dotted #9ca3af}
+
+/* ---------- Pestañas y escenas 3D ---------- */
+.pestanas{display:flex;gap:2px;border-bottom:1px solid var(--linea,#d9e0ec);margin:0 0 14px;overflow-x:auto}
+.pestanas button{appearance:none;border:0;background:none;padding:10px 16px;font:600 14px/1 inherit;color:#5b6b8c;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.pestanas button:hover{color:#0f2763}
+.pestanas button[aria-selected=true]{color:#0f2763;border-bottom-color:#2f6fcb}
+.chip-fefo{display:inline-block;font-size:11px;font-weight:700;color:#14683a;background:#e3f5ea;border-radius:99px;padding:1px 8px;white-space:nowrap}
+.e3d-marco{min-height:560px}
+.e3d{position:relative;height:min(76vh,720px);min-height:480px;border-radius:14px;overflow:hidden;background:#eef1f6;border:1px solid #d9e0ec;box-shadow:0 1px 2px rgba(15,39,99,.06)}
+.e3d-lienzo{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.e3d-lienzo:active{cursor:grabbing}
+.e3d-sup{position:absolute;left:12px;right:12px;top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;pointer-events:none}
+.e3d-sup>*{pointer-events:auto}
+.e3d-alm,.e3d-filtro,.e3d-viajes,.e3d-leyenda,.e3d-camaras{display:flex;gap:4px;background:rgba(255,255,255,.92);backdrop-filter:blur(6px);border:1px solid #d9e0ec;border-radius:11px;padding:4px}
+.e3d button{appearance:none;border:0;background:none;font:600 13px/1 inherit;color:#33436b;padding:7px 11px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.e3d button:hover{background:#eef3fb}
+.e3d button[aria-selected=true],.e3d button[aria-pressed=true]{background:#0f2763;color:#fff}
+.e3d button i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.e3d-viajes small{opacity:.7;font-weight:500}
+.e3d-vacio{padding:7px 11px;font-size:13px;color:#6b7a99}
+.e3d-leyenda{padding:7px 11px;gap:12px;font-size:12px;color:#33436b;font-weight:600}
+.e3d-leyenda span{display:inline-flex;align-items:center;gap:6px}.e3d-leyenda i{width:16px;height:5px;border-radius:3px;display:inline-block}
+.e3d-camaras{position:absolute;left:12px;bottom:12px}
+.e3d-pie{position:absolute;right:12px;bottom:12px;display:flex;gap:14px;background:rgba(255,255,255,.92);border:1px solid #d9e0ec;border-radius:11px;padding:8px 13px;font-size:13px;color:#33436b}
+.e3d-pie b{font-size:15px;color:#0f2763;margin-right:3px}
+.e3d-tip{position:absolute;pointer-events:none;background:#0f1e45;color:#fff;font-size:12px;font-weight:600;padding:6px 9px;border-radius:7px;white-space:nowrap;z-index:3}
+.e3d-ficha{position:absolute;right:12px;top:64px;width:250px;max-height:calc(100% - 130px);overflow:auto;background:rgba(255,255,255,.97);border:1px solid #d9e0ec;border-radius:12px;padding:14px 15px;box-shadow:0 8px 24px rgba(15,39,99,.14);z-index:2}
+.e3d-ficha h3{margin:0 24px 2px 0;font-size:16px;color:#0f2763}
+.e3d-sub{margin:0 0 10px;font-size:12.5px;color:#5b6b8c}
+.e3d-x{position:absolute;right:8px;top:8px;font-size:18px!important;line-height:1;padding:4px 9px!important}
+.e3d-ficha dl{display:grid;gap:7px;margin:0}
+.e3d-ficha dl>div{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.e3d-ficha dt{color:#6b7a99}.e3d-ficha dd{margin:0;font-weight:700;color:#1f2a44;text-align:right}
+.e3d-pt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.e3d-fefo{margin:10px 0 0;font-size:12.5px;font-weight:700;color:#14683a}
+.e3d-hist,.e3d-inc,.e3d-rutas{list-style:none;margin:10px 0 0;padding:10px 0 0;border-top:1px solid #e5eaf3;font-size:12.5px;display:grid;gap:6px}
+.e3d-hist small{display:block;color:#6b7a99}
+.e3d-rutas li{display:grid;grid-template-columns:14px 1fr;gap:2px 8px;align-items:center}.e3d-rutas li i{width:12px;height:5px;border-radius:3px}.e3d-rutas small{grid-column:2;color:#6b7a99}.e3d-rutas .principal span{font-weight:700}
+.e3d-ficha .avance{margin:6px 0 10px}
+.e3d-acc{margin-top:10px}
+.e3d-sin{padding:40px;text-align:center;color:#5b6b8c}
+.e3d-marco+.viajes{margin-top:14px}
+@media (max-width:760px){.e3d{height:62vh;min-height:420px}.e3d-ficha{left:12px;right:12px;width:auto;top:auto;bottom:62px;max-height:42%}.e3d-pie{display:none}}
