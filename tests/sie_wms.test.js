@@ -80,3 +80,10 @@ test('Ajuste por conteo: la diferencia sale de la paleta incompleta y queda como
   assert.ok(aj);assert.equal(aj.cajas,1);
   assert.deepEqual(v.palets.filter(p=>p.lote==='LT-UHT-1101').map(p=>p.cajas).sort((a,b)=>b-a),[60,60,29]);
 });
+
+test('Cada paleta indica su zona: las de calidad en inspección y las liberadas en rack',()=>{
+  const w=mundo();const v=vistaWMS(w.s);
+  assert.ok(v.palets.every(p=>typeof p.zona==='string'&&p.zona.length),'Todas las paletas tienen zona');
+  assert.ok(v.palets.filter(p=>p.lote==='LT-UHT-1113').every(p=>p.zona==='INSP'),'El lote en revisión está en inspección');
+  assert.ok(v.palets.filter(p=>p.lote==='LT-UHT-1101').every(p=>p.zona==='RACK'),'El lote liberado está en rack');
+});

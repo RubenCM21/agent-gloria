@@ -7,6 +7,9 @@ La página principal (`/`) es el **Centro SIE** (GE703, Grupo 6, caso Gloria): s
 - **Agentes con reglas, no con IA:** cada decisión sale de reglas deterministas con su dato y su fuente; una persona decide solo los seis controles (descuento, crédito, lote, pago o abono, ajuste, compra sobre el límite). La IA solo interpreta el chat y redacta resúmenes, y el sistema funciona sin ella.
 - **Almacén 3D (WMS):** paletas (HU) conciliadas con los lotes, ubicaciones únicas, FEFO, zona de calidad y montacargas que solo se mueve cuando hay un movimiento real. Three.js va empaquetado en `public/vendor`, sin CDN.
 - **Seguimiento en vivo (TMS):** mapa de calles de OpenStreetMap (Leaflet) con rutas por calle y alternativas (OSRM) y el camión moviéndose por ellas; ficha del viaje, tráfico y recálculo de la llegada. Necesita internet en el navegador.
+- **Vista del almacén:** pestaña «Almacén» con cifras (libre, reservado, en inspección, retenido, rechazado, en el muelle), el almacén 3D con rótulos y filtros por estado, y un panel por zonas que enfoca la línea elegida; la pestaña «Existencias» lista paletas por lote y estado.
+- **Vista previa de documentos:** toda ficha, guía, factura o certificado se abre primero en una vista previa (el mismo archivo que se descarga) con «Descargar» e «Imprimir o guardar en PDF».
+- **Vista del cliente:** línea del pedido de principio a fin, lugar de entrega que confirma o cambia, entregas con avance y hora estimada, avisos de incidentes con lo que debe confirmar (nueva fecha, ventana de recepción), historial y documentos suyos, sin lotes ni costos.
 - **Proceso del almacén:** el día de la entrega, picking, packing, verificación, muelle y carga corren en tiempo real comprimido con su hora y sus recursos; las paletas pasan del rack al muelle y el camión sale al terminar.
 - **Contabilidad de partida doble:** libro mayor derivado de las operaciones, cuatro estados financieros, proyección de caja y presupuesto.
 - **Documentos y trazabilidad:** cada agente tiene Operación, Documentos e Historial; los documentos salen del estado, están marcados «SIMULADO — SIN VALIDEZ TRIBUTARIA» y apuntan a los que los respaldan.
@@ -32,6 +35,7 @@ Copia `.env.example` a `.env` si quieres probar con base de datos o IA. En Verce
 npm run local &
 python3 -I tests/ui/wms_tms_navegador.py
 python3 -I tests/ui/simulacion_documentos_navegador.py
+python3 -I tests/ui/cliente_vista_previa_navegador.py
 ```
 
 ## Rutas reales (opcional)

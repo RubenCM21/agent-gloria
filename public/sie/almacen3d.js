@@ -94,10 +94,19 @@ export function crearAlmacen3D(){
     g.children.forEach(c=>{if(c.isMesh)c.userData.hu=p.id;});
     return g;
   }
+  // Las paletas que no están en un rack (inspección, retención, rechazo, muelle) llevan su lote y sus cajas a la vista.
+  function rotular(g,p){
+    const texto=p.zona==='RACK'?null:`${p.lote.replace(/^LT-/,'')} · ${p.cajas}`;
+    if(g.userData.etqTexto===texto)return;
+    const vieja=g.getObjectByName('etq');if(vieja){g.remove(vieja);vieja.material?.map?.dispose();vieja.material?.dispose();}
+    g.userData.etqTexto=texto;if(!texto)return;
+    const e=etiqueta(texto,{color:hex(COLOR_ESTADO[p.estado]||COLOR_ZONA.DESPACHO),tam:26,escala:0.02,fondo:'rgba(255,255,255,.93)'});e.name='etq';e.position.set(0,altura(p)+0.75,0);g.add(e);
+  }
   function pintarPaleta(g,p){
     g.userData.p=p;
     const h=altura(p),pila=g.getObjectByName('pila'),film=g.getObjectByName('film'),aro=g.getObjectByName('aro'),cub=g.getObjectByName('cubierta'),borde=g.getObjectByName('borde');
     pila.scale.set(1.08,h,0.88);pila.position.y=0.14+h/2;film.scale.set(1.12,h+0.02,0.92);film.position.y=pila.position.y;
+    rotular(g,p);
     const malo=p.estado!=='LIBERADO';
     aro.visible=malo||p.fefo;aro.material=malo?mAro[p.estado]:mFefo;
     cub.visible=malo;if(malo){cub.material=mCubierta[p.estado];cub.scale.set(1.16,h+0.06,0.96);cub.position.y=pila.position.y;}
@@ -105,7 +114,7 @@ export function crearAlmacen3D(){
     atenuar(g,p);
   }
   function atenuar(g,p){
-    const f=estado.filtro,activo=!f||(f.producto?f.producto===p.producto:true)&&(f.estado?f.estado===p.estado:true)&&(f.fefo?p.fefo:true);
+    const f=estado.filtro,activo=!f||(f.producto?f.producto===p.producto:true)&&(f.estado?f.estado===p.estado:true)&&(f.zona?f.zona===p.zona:true)&&(f.fefo?p.fefo:true);
     const pila=g.getObjectByName('pila');pila.material.transparent=!activo;pila.material.opacity=activo?1:0.14;pila.castShadow=activo;
   }
   const poner=(g,u)=>{g.position.set(u.x,u.y,u.z);};
@@ -334,9 +343,14 @@ export function crearAlmacen3D(){
     const D=estado.datos;
     const alm=el.querySelector('.e3d-alm');
     alm.innerHTML=D.almacenes.map(a=>`<button role="tab" aria-selected="${a.id===estado.almacen}" data-a="${esc(a.id)}">${esc(a.nombre)}</button>`).join('');
-    const f=estado.filtro||{},prods=[...new Set(D.palets.filter(p=>p.almacen===estado.almacen).map(p=>p.producto))];
-    el.querySelector('.e3d-filtro').innerHTML=prods.map(pr=>{const n=D.palets.find(p=>p.producto===pr).nombre;return `<button data-f="p:${esc(pr)}" aria-pressed="${f.producto===pr}"><i style="background:#${COLOR_PRODUCTO[pr].toString(16).padStart(6,'0')}"></i>${esc(n)}</button>`;}).join('')
-      +`<button data-f="e:EN_INSPECCION" aria-pressed="${f.estado==='EN_INSPECCION'}"><i style="background:#f59e0b"></i>En calidad</button><button data-f="fefo" aria-pressed="${!!f.fefo}"><i style="background:#16a34a"></i>FEFO</button>`;
+    const f=estado.filtro||{},mios=D.palets.filter(p=>p.almacen===estado.almacen),prods=[...new Set(mios.map(p=>p.producto))];
+    const cuenta=g=>mios.filter(g).reduce((t,p)=>t+p.cajas,0);
+    const chip=(clave,color,texto,cajas,on)=>`<button data-f="${clave}" aria-pressed="${on}"><i style="background:${color}"></i>${esc(texto)}${cajas!=null?` <small>${cajas}</small>`:''}</button>`;
+    const hexc=c=>'#'+c.toString(16).padStart(6,'0');
+    el.querySelector('.e3d-filtro').innerHTML=prods.map(pr=>chip(`p:${pr}`,hexc(COLOR_PRODUCTO[pr]),mios.find(p=>p.producto===pr).nombre,null,f.producto===pr)).join('')
+      +[['EN_INSPECCION','En inspección'],['RETENIDO','Retenido'],['RECHAZADO','Rechazado']].filter(([k])=>mios.some(p=>p.estado===k)).map(([k,t])=>chip(`e:${k}`,hexc(COLOR_ESTADO[k]),t,cuenta(p=>p.estado===k),f.estado===k)).join('')
+      +(mios.some(p=>p.zona==='DSP')?chip('z:DSP','#16a34a','En muelle',cuenta(p=>p.zona==='DSP'),f.zona==='DSP'):'')
+      +chip('fefo','#16a34a','Sale primero (FEFO)',null,!!f.fefo);
     const cam=el.querySelector('.e3d-camaras');
     if(!cam.children.length)cam.innerHTML=['general:Vista general','recepcion:Recepción','calidad:Calidad','despacho:Despacho'].map(x=>{const [k,t]=x.split(':');return `<button data-c="${k}">${t}</button>`;}).join('');
   }
@@ -344,7 +358,7 @@ export function crearAlmacen3D(){
     const a=e.target.closest('[data-a]');if(a){estado.almacen=a.dataset.a;estado.layout=null;seleccionar(null);actualizar({wms:estado.datos});return;}
     const f=e.target.closest('[data-f]');
     if(f){const [k,v]=f.dataset.f.split(':');const x={...estado.filtro};
-      if(k==='p')x.producto=x.producto===v?undefined:v;else if(k==='e')x.estado=x.estado===v?undefined:v;else x.fefo=!x.fefo;
+      if(k==='p')x.producto=x.producto===v?undefined:v;else if(k==='e')x.estado=x.estado===v?undefined:v;else if(k==='z')x.zona=x.zona===v?undefined:v;else x.fefo=!x.fefo;
       estado.filtro=Object.values(x).some(Boolean)?x:null;
       for(const g of mallas.values())atenuar(g,g.userData.p);dibujarControles();return;}
     const c=e.target.closest('[data-c]');if(c)vistaCamara(c.dataset.c);
@@ -363,8 +377,19 @@ export function crearAlmacen3D(){
     if(k==='recepcion'){t=c(z.RECEPCION.x+z.RECEPCION.w/2,z.RECEPCION.z+z.RECEPCION.d/2);p=t.clone().add(new THREE.Vector3(7,9,12));}
     else if(k==='calidad'){t=c(z.INSP.x+z.INSP.w/2,z.INSP.z+7);p=t.clone().add(new THREE.Vector3(-4,11,13));}
     else if(k==='despacho'){t=c(z.DESPACHO.x+z.DESPACHO.w/2,z.DESPACHO.z+z.DESPACHO.d/2);p=t.clone().add(new THREE.Vector3(-7,9,12));}
-    else{t=c(d.ancho*0.5,d.fondo*0.47);const L=Math.max(d.ancho,d.fondo*1.25);p=t.clone().add(new THREE.Vector3(L*0.04,L*0.66,L*0.66));}
+    else{t=c(d.ancho*0.5,d.fondo*0.5);const L=Math.max(d.ancho,d.fondo*1.25);p=t.clone().add(new THREE.Vector3(L*0.02,L*0.9,L*0.62));}
     destinoCam={t,p};if(inmediato){ctrl.target.copy(t);camara.position.copy(p);destinoCam=null;}
+  }
+
+  // Desde la lista de zonas: lleva la cámara hasta una paleta y la deja seleccionada.
+  function enfocar(hu){
+    const D=estado.datos;if(!D)return;
+    const p=D.palets.find(x=>x.id===hu);if(!p)return;
+    if(p.almacen!==estado.almacen){estado.almacen=p.almacen;estado.layout=null;actualizar({wms:D});}
+    const u=estado.geo.pos(p.ubicacion);if(!u)return;
+    seleccionar(hu);
+    const t=new THREE.Vector3(u.x,u.y,u.z);
+    destinoCam={t,p:u.rack?t.clone().add(new THREE.Vector3(0,5.5,-8*(u.dir||1))):t.clone().add(new THREE.Vector3(2,6.5,9))};
   }
 
   // ---------- Bucle ----------
@@ -380,7 +405,7 @@ export function crearAlmacen3D(){
     avanzarTareas(dt);
     ctrl.update();renderer.render(escena,camara);
   }
-  return {el,actualizar,activar(){if(activo)return;activo=true;ajustar();requestAnimationFrame(cuadro);},pausar(){activo=false;},
+  return {el,actualizar,enfocar,activar(){if(activo)return;activo=true;ajustar();requestAnimationFrame(cuadro);},pausar(){activo=false;},
     // Para pruebas: estado observable sin tocar la escena.
     inspeccion:()=>({paletas:mallas.size,cola:cola.length,activa:!!tarea,almacen:estado.almacen,seleccion:estado.sel})};
 }

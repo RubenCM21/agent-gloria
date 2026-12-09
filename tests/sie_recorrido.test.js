@@ -6,6 +6,7 @@ import {mundo,PEDIDO_300} from './sie_mundo.mjs';
 import {atp,capacidad,mrp} from '../lib/sie/planeamiento.js';
 import {tareas,etapas} from '../lib/sie/orquestador.js';
 import {cumplimiento} from '../lib/sie/gerencial.js';
+import {vista} from '../lib/sie/vista.js';
 
 test('A2: disponible 200 = 260 físico − 40 reservado − 20 en inspección; capacidad 150 libre (sin la parada serían 450)',()=>{
   const w=mundo();
@@ -35,7 +36,7 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.equal(c.cotizacion.lineas[0].margen,18.48);
   assert.deepEqual([c.cotizacion.subtotal,c.cotizacion.igv,c.cotizacion.total],[16560,2980.8,19540.8]);
   assert.deepEqual(c.opciones.map(o=>o.tipo),['PARCIAL','COMPLETA_DESPUES','SOLO_STOCK']);
-  assert.deepEqual(c.opciones[0].entregas.map(e=>[e.fecha,e.lineas[0].cajas]),[[w.d(3),200],[w.d(6),100]]);
+  assert.deepEqual(c.opciones[0].entregas.map(e=>[e.fecha,e.lineas[0].cajas]),[[w.d(3),200],[w.d(11),100]]);
   // Planeamiento valida por regla: cada alternativa trae las verificaciones que la sostienen y no hay decisión de PROMESA.
   assert.ok(c.opciones.every(o=>o.aprobada&&o.verificaciones.length&&o.verificaciones.every(v=>v.ok)));
   assert.equal(w.pendiente('PROMESA'),undefined);
@@ -55,7 +56,7 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   r=w.hacer('enviar_solicitud',{},'cliente');
   assert.equal(r.resultado.codigo,'ACEPTADA',r.resultado.causa);
   c=w.caso();
-  assert.deepEqual(c.entregas.map(e=>[e.n,e.fecha,e.lineas[0].cajas]),[[1,w.d(3),200],[2,w.d(6),100]]);
+  assert.deepEqual(c.entregas.map(e=>[e.n,e.fecha,e.lineas[0].cajas]),[[1,w.d(3),200],[2,w.d(11),100]]);
   const repetida=w.hacer('enviar_solicitud',{},'cliente');
   assert.match(repetida.resultado.causa,/ya existe/);
 
@@ -71,7 +72,7 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.equal(w.s.plan.find(p=>p.id==='OP-UHT-1217').estado,'TERMINADO');
   const lote=w.lote('LT-UHT-1217');
   assert.deepEqual([lote.cajas,lote.estado,lote.ubicacion],[900,'EN_INSPECCION','Q-INSP']);
-  w.falla('decidir_lote',{lote:'LT-UHT-1217',decision:'LIBERAR'},'calidad',/tarda 3 días/);
+  w.falla('decidir_lote',{lote:'LT-UHT-1217',decision:'LIBERAR'},'calidad',/tarda 7 días/);
   // El lote que ya estaba en inspección llegó a sus resultados: Calidad lo decide y el WMS lo pasa a disponible.
   assert.equal(w.lote('LT-UHT-1113').estado,'EN_INSPECCION');
   w.decidirRef('LOTE','LT-UHT-1113','LIBERAR','Resultados conformes');
@@ -109,17 +110,19 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   w.decidir('PAGO','PAGAR_RECIBIDO','Se paga solo lo recibido');
   compra=w.s.compras[0];
   assert.deepEqual([compra.factura.estado,compra.factura.base],['APROBADA',4600]);
-  // Calidad libera el lote de producción: la entrega 2 se prepara sola.
+  // La inspección del UHT tarda 7 días: los resultados llegan el D+9 y recién entonces Calidad libera el lote; la entrega 2 se prepara sola.
+  w.hasta(w.d(9));
   w.decidirRef('LOTE','LT-UHT-1217','LIBERAR','Resultados conformes');
+  w.hasta(w.d(10));
   assert.equal(w.entrega(2).estado,'GUIA');
 
-  // D+6: segunda entrega.
-  w.hasta(w.d(6));
+  // D+11: segunda entrega.
+  w.hasta(w.d(11));
   assert.equal(w.entrega(2).estado,'EN_RUTA');
   assert.equal(w.entrega(2).guia.kg,1300);
-  w.hasta(w.d(7));
+  w.hasta(w.d(12));
   const f2=w.s.cxc.find(f=>f.entrega===2);
-  assert.deepEqual([f2.subtotal,f2.igv,f2.total,f2.vence],[5520,993.6,6513.6,w.d(36)]);
+  assert.deepEqual([f2.subtotal,f2.igv,f2.total,f2.vence],[5520,993.6,6513.6,w.d(41)]);
 
   const m2=cumplimiento(w.s,w.caso());
   assert.deepEqual(m2.original.partes.map(p=>p.estado),['CUMPLIDA','CUMPLIDA']);
@@ -132,9 +135,9 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.ok(w.s.movimientos.some(m=>m.tipo==='EGRESO'&&m.doc===compra.factura.id));
 
   // Cobro parcial y mora; la conciliación se hace sola.
-  w.hasta(w.d(36));
+  w.hasta(w.d(41));
   w.hacer('cobrar',{factura:f2.id,monto:6000,referencia:'OP-COBRO-2'},'tesoreria');
-  w.hasta(w.d(37));
+  w.hasta(w.d(42));
   const saldo=w.s.cxc.find(f=>f.id===f2.id);
   assert.deepEqual([saldo.saldo,saldo.estado],[513.6,'VENCIDA']);
   assert.equal(w.s.conciliaciones.at(-1).control,0);
@@ -164,4 +167,33 @@ test('Caso normal: 100 cajas se confirman sin decisiones extra y sin tocar nada 
   w.hacer('cobrar',{factura:f.id,monto:f.total},'tesoreria');
   assert.equal(w.caso().estado,'CERRADO');
   assert.equal(cumplimiento(w.s,w.caso()).solicitud.estado,'CUMPLIDO');
+});
+
+test('Cliente: hitos del pedido, destino confirmable/cambiable y pendientes a su nombre',()=>{
+  const w=mundo('normal');
+  w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:100}],fecha:w.d(3),pago:'CONTADO'},'ejecutivo');
+  w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
+  let c=vista(w.s,'cliente').casos[0];
+  assert.ok(c.hitos.length>=2,'El cliente ve cómo avanza su pedido');
+  assert.equal(c.destino.editable,true);
+  assert.equal(c.destino.confirmada,false);
+  w.hacer('cambiar_destino',{caso:c.id,direccion:'Jr. Los Pinos 123, La Molina, Lima'},'cliente');
+  c=vista(w.s,'cliente').casos[0];
+  assert.equal(c.destino.direccion,'Jr. Los Pinos 123, La Molina, Lima');
+  assert.equal(c.destino.cambiada,true);
+  assert.throws(()=>w.hacer('cambiar_destino',{caso:c.id,direccion:'corta'},'cliente'),/dirección completa/i);
+  w.hacer('cambiar_destino',{caso:c.id,confirma:true},'cliente');
+  c=vista(w.s,'cliente').casos[0];
+  assert.equal(c.destino.cambiada,false,'Confirmar vuelve a la dirección registrada');
+  assert.equal(c.destino.confirmada,true);
+  const texto=JSON.stringify(c);
+  assert.ok(!/LT-|LOT-|costo/i.test(texto),'La vista del cliente no muestra lotes ni costos');
+});
+
+test('Cliente: sin pedido por confirmar ni ventana pendiente no hay nada que pedirle',()=>{
+  const w=mundo('normal');
+  w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:100}],fecha:w.d(3),pago:'CONTADO'},'ejecutivo');
+  w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
+  assert.deepEqual(vista(w.s,'cliente').casos[0].pendientes,[]);
+  assert.throws(()=>w.hacer('confirmar_ventana',{caso:vista(w.s,'cliente').casos[0].id,entrega:1},'cliente'),/nada por confirmar/i);
 });

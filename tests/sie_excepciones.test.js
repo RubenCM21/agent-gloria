@@ -97,18 +97,18 @@ test('Falla correctiva: abre la orden, descuenta capacidad, propone otra fecha y
   const c=w.caso(),cambio=c.cambios[0];
   assert.equal(cambio.estado,'POR_CLIENTE','Planeamiento valida la nueva fecha por regla; solo falta el cliente');
   assert.equal(cambio.entrega,2);
-  assert.ok(cambio.fechaNueva>w.d(6));
-  assert.equal(c.entregas[1].fecha,w.d(6),'Proponer no cambia el plan');
+  assert.ok(cambio.fechaNueva>w.d(11));
+  assert.equal(c.entregas[1].fecha,w.d(11),'Proponer no cambia el plan');
   assert.equal(w.pendiente('CAMBIO'),undefined,'Ya no hay decisión de Planeamiento');
   w.hasta(w.d(2));
   assert.equal(estadoActivo(w.s,w.s.activos.find(a=>a.id==='ACT-UHT-ENV')).estado,'EN_CORRECTIVO','La máquina figura en mantenimiento correctivo');
   // Si la situación cambia mientras el cliente decide, la propuesta se recalcula y la anterior queda reemplazada.
   const vigente=w.caso().cambios.find(x=>x.estado==='POR_CLIENTE');
-  assert.ok(vigente&&vigente.fechaNueva>w.d(6));
+  assert.ok(vigente&&vigente.fechaNueva>w.d(11));
   w.hacer('responder_cambio',{cambio:vigente.id,acepta:true},'cliente');
   assert.equal(w.caso().entregas[1].fecha,vigente.fechaNueva);
   assert.equal(w.caso().promesas.length,2);
-  assert.equal(w.caso().promesas[0].partes[1].fecha,w.d(6),'La promesa original queda congelada');
+  assert.equal(w.caso().promesas[0].partes[1].fecha,w.d(11),'La promesa original queda congelada');
 });
 
 test('Falla correctiva: la línea produce lo que puede ese día, el técnico cierra la orden y el primer lote sale reforzado',()=>{
@@ -142,7 +142,7 @@ test('Si el cliente rechaza el cambio, esa entrega no sale y queda en atención 
 
 test('Calidad rechaza el lote reservado: se libera la reserva y, sin otra cobertura, queda en atención',()=>{
   const w=confirmar300();
-  w.hasta(w.d(5));
+  w.hasta(w.d(9));
   assert.ok(w.s.aprobaciones.some(a=>a.estado==='PENDIENTE'&&a.tipo==='LOTE'&&a.ref==='LT-UHT-1217'),'Calidad tiene el lote en su cola de control');
   w.decidirRef('LOTE','LT-UHT-1217','RECHAZAR','Recuento fuera de especificación');
   assert.equal(w.lote('LT-UHT-1217').estado,'RECHAZADO');

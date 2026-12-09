@@ -54,7 +54,7 @@ export function torre(v,ui){
       <div><p class="siguiente-quien">${esc(p.quien)}</p><h2>${esc(p.titulo)}</h2><p>${esc(p.detalle)}</p></div>${p.boton}
     </div>
   </section>
-  <dl class="cifras tira" aria-label="La planta ahora">
+  <dl class="cifras tira" data-n="6" aria-label="La planta ahora">
     <div><dt>Máquinas operando</dt><dd>${mq.filter(m=>m.estado==='OPERANDO').length} de ${mq.length}</dd><p>${mq.filter(m=>m.estado==='EN_CORRECTIVO').length} en correctivo, ${mq.filter(m=>m.estado==='EN_PREVENTIVO').length} en preventivo</p></div>
     <div><dt>Lotes en inspección</dt><dd>${por('EN_INSPECCION')}</dd><p>${por('RETENIDO')} retenidos, ${por('RECHAZADO')} rechazados</p></div>
     <div><dt>Camiones en ruta</dt><dd>${viajes.length}</dd><p>${v.flota.filter(k=>k.estado==='LIBRE').length} libres de ${v.flota.length}</p></div>
@@ -72,7 +72,7 @@ export function torre(v,ui){
       ${!etapa&&delCaso.length>10?'<p><a href="#/bitacora">Ver la bitácora completa</a></p>':''}</section>
   </div>
   <section aria-labelledby="t-ind"><h2 id="t-ind">Cómo vamos</h2>
-    <dl class="cifras">${g.tarjetas.map(t=>`<div class="${t.tono||''}"><dt>${esc(t.nombre)}</dt><dd>${esc(t.valor)}</dd><p>${esc(t.fuente)}</p></div>`).join('')}</dl>
+    <dl class="cifras" data-n="${g.tarjetas.length}">${g.tarjetas.map(t=>`<div class="${t.tono||''}"><dt>${esc(t.nombre)}</dt><dd>${esc(t.valor)}</dd><p>${esc(t.fuente)}</p></div>`).join('')}</dl>
     ${g.riesgos.length?`<h3>Riesgos abiertos</h3><ul class="riesgos">${g.riesgos.map(r=>`<li>${icono('alerta')}<span><strong>${esc(r.tipo)}.</strong> ${esc(r.detalle)}</span></li>`).join('')}</ul>`:''}</section>`;
 }
 
@@ -203,34 +203,92 @@ function pasoCliente(c){
   if(c.facturas.length&&e.every(x=>['ENTREGADA','ENTREGA_PARCIAL','RECHAZADA','ANULADA'].includes(x.estado)))return 5;
   if(e.every(x=>['ENTREGADA','ENTREGA_PARCIAL','RECHAZADA','ANULADA'].includes(x.estado)))return 4;
   if(e.some(x=>x.estado==='EN_RUTA'||x.estado==='ENTREGADA'||x.estado==='ENTREGA_PARCIAL'))return 3;
-  if(e.some(x=>['PREPARADA','GUIA'].includes(x.estado)))return 2;
+  if(e.some(x=>['PREPARADA','GUIA'].includes(x.estado)||x.preparacion?.some(t=>t.estado!=='PENDIENTE')))return 2;
   return 1;
 }
-function entregaCliente(v,e){
-  const s=e.seguimiento,k=`${e.cajasKey||''}`;void k;
-  return s;
+const PAGO_CLIENTE={CREDITO:'A crédito, con el plazo de tu línea',CONTADO:'Al contado',ANTICIPO:'Anticipo del 40 % y el saldo contra entrega'};
+
+// Pasos de preparación en el almacén, con su hora y avance.
+function pasosPreparacion(pasos){
+  return `<ol class="cli-pasos">${pasos.map(p=>`<li class="${p.estado.toLowerCase()}"><span class="nodo-rec">${icono(p.estado==='HECHA'?'listo':p.estado==='EN_CURSO'?'actual':'pendiente')}</span>
+    <div><p><strong>${esc(p.nombre)}</strong><time>${esc(p.ini)} a ${esc(p.fin)}</time></p>${p.estado==='EN_CURSO'?`<div class="piso-barra"><i style="width:${p.p}%"></i></div>`:''}</div></li>`).join('')}</ol>`;
 }
 function tarjetaEntrega(v,c,e){
   const s=e.seguimiento,clave=`${c.id}:${e.n}`,cajas=e.lineas.reduce((t,l)=>t+l.cajas,0);
-  return `<article class="entrega-cliente ${e.detenida?'detenida':''}"><header><h3>Entrega ${e.n}: ${num(cajas)} cajas el ${fecha(e.fecha)}</h3>${e.detenida?estado('PENDIENTE','Detenida, en revisión'):estado(e.estado==='PENDIENTE'?'PENDIENTE':e.estado,s.estado)}</header>
-    <p class="nota">${esc(lineas(v,e.lineas))}</p>
-    ${e.estado==='EN_RUTA'&&s.anim?`<div class="seguimiento"><p class="seg-linea"><strong>Tu pedido va en camino.</strong> Llega aproximadamente a las <strong data-eta="${esc(clave)}">${esc(s.eta)}</strong>.</p>
+  let cuerpo='';
+  if(e.estado==='EN_RUTA'&&s.anim){
+    cuerpo=`<div class="seguimiento"><p class="seg-linea"><strong>Tu pedido va en camino.</strong> Llega aproximadamente a las <strong data-eta="${esc(clave)}">${esc(s.eta)}</strong>.</p>
       <div class="avance grande" role="img" aria-label="Avance del recorrido"><span data-barra="${esc(clave)}" style="width:${s.progreso}%"></span></div>
-      <p class="seg-detalle"><span data-prog="${esc(clave)}">${Math.floor(s.progreso)} %</span> del recorrido, <span data-resta="${esc(clave)}">${Math.ceil(s.restanteMin)} min por recorrer</span>. Salió a las ${esc(s.salida||'—')}.${s.hayIncidente?' Tomó otra ruta por una incidencia y ya tenemos la nueva hora estimada.':''}</p></div>`
-      :s.documentos?`<div class="comprobantes"><p class="seg-linea"><strong>Entregado a las ${esc(s.hora)}</strong>, recibió ${esc(s.recibio)}.</p><ul>${s.documentos.map(d=>`<li>${icono('listo')}<span><strong>${esc(d.tipo)}</strong> ${esc(d.id)}<small>${esc(d.detalle)}</small></span></li>`).join('')}</ul></div>`
-      :s.eta?`<p class="seg-linea">Sale a las ${esc(s.salida)} y llega aproximadamente a las ${esc(s.eta)}.</p>`:''}</article>`;
+      <p class="seg-detalle"><span data-prog="${esc(clave)}">${Math.floor(s.progreso)} %</span> del recorrido, <span data-resta="${esc(clave)}">${Math.ceil(s.restanteMin)} min por recorrer</span>. Salió a las ${esc(s.salida||'—')}.</p></div>`;
+  }else if(s.documentos){
+    cuerpo=`<div class="comprobantes"><p class="seg-linea"><strong>Entregado a las ${esc(s.hora)}</strong>, recibió ${esc(s.recibio)}.</p></div>`;
+  }else if(e.preparacion){
+    const hecho=e.preparacion.filter(p=>p.estado==='HECHA').length;
+    cuerpo=`<p class="seg-linea"><strong>Estamos preparando tu pedido.</strong> ${hecho} de ${e.preparacion.length} pasos terminados.</p>${pasosPreparacion(e.preparacion)}${s.eta?`<p class="seg-detalle">Sale a las ${esc(s.salida)} y llega aproximadamente a las ${esc(s.eta)}.</p>`:''}`;
+  }else if(s.eta){
+    cuerpo=`<p class="seg-linea">Sale a las ${esc(s.salida)} y llega aproximadamente a las ${esc(s.eta)}.</p>`;
+  }else{
+    cuerpo=`<p class="seg-linea">Programada para el ${fecha(e.fecha)}. Ese día separamos, embalamos y cargamos tu pedido, y te avisamos cuando salga.</p>`;
+  }
+  const inc=e.incidentes.length?`<ul class="cli-incidentes">${e.incidentes.map(i=>`<li>${icono('alerta')}<span>A las ${esc(i.hora)} hubo ${esc(i.motivo)}. Tomamos otra ruta${i.eta?` y la nueva hora estimada es <strong>${esc(i.eta)}</strong>`:''}.</span></li>`).join('')}</ul>`:'';
+  const tr=e.transporte&&!s.documentos?`<p class="seg-detalle cli-transporte">${icono('camion')}<span>${esc(e.transporte.vehiculo)} · placa ${esc(e.transporte.placa)} · conductor ${esc(e.transporte.conductor)}${e.guia?` · guía <button type="button" class="enlace-doc" data-doc="${esc(e.guia)}">${esc(e.guia)}</button>`:''}</span></p>`:'';
+  return `<article class="entrega-cliente ${e.detenida?'detenida':''}"><header><h3>Entrega ${e.n}: ${num(cajas)} cajas el ${fecha(e.fecha)}</h3>${e.detenida?estado('PENDIENTE','Detenida, en revisión'):estado(e.estado==='PENDIENTE'?'PENDIENTE':e.estado,s.estado)}</header>
+    <p class="nota">${esc(lineas(v,e.lineas))}${e.recibidas!=null?` · recibidas ${num(e.recibidas)}`:''}</p>${cuerpo}${tr}${inc}</article>`;
+}
+
+// Lo que el cliente debe responder o confirmar, arriba y a la vista.
+function porResponder(v,c){
+  const L=[];
+  for(const p of c.pendientes){
+    const botones=p.tipo==='FECHA'?`<button class="boton" data-decir="Acepto la nueva fecha">Acepto la nueva fecha</button> <button class="boton suave" data-decir="No acepto">No acepto</button>`
+      :`<button class="boton" data-cli="confirmar_ventana:${esc(c.id)}:${p.entrega}">Sí, puedo recibirla</button> <button class="boton suave" data-decir="Prefiero hablar con una persona sobre la entrega ${p.entrega}">Prefiero hablar con una persona</button>`;
+    L.push({titulo:p.titulo,detalle:p.detalle,botones});
+  }
+  if(!c.pedido&&c.aceptacion&&c.estado==='ABIERTO')L.push({titulo:'Confirma tu pedido',detalle:`Elegiste la alternativa ${c.aceptacion}. Revisa el resumen, el lugar de entrega y la forma de pago; al confirmar, empezamos a prepararlo.`,botones:`<button class="boton" data-decir="Confirmo el pedido">Confirmar el pedido</button>`});
+  if(c.credito?.abonoMinimo&&!c.pedido)L.push({titulo:'Abono para usar tu crédito',detalle:`Tu deuda pendiente excede la línea. Con un abono de al menos ${soles(c.credito.abonoMinimo)} tu pedido sigue a crédito; si prefieres, pagas el pedido completo.`,botones:`<button class="boton" data-decir="Confirmo el pedido">Ya abono, confirmo</button>`});
+  if(c.credito?.anticipo&&!c.pedido)L.push({titulo:'Anticipo para atender tu pedido',detalle:`Necesitamos un anticipo de ${soles(c.credito.anticipo)}. Lo preparamos apenas lo recibamos.`,botones:`<button class="boton" data-decir="Confirmo el pedido">Confirmo el pedido</button>`});
+  return L;
+}
+function cuadroPedido(v,c){
+  const q=c.cotizacion;if(!q)return '';
+  return `<div class="cli-card"><h3>Tu pedido</h3>${tabla([{t:'Producto'},{t:'Cajas',n:1},{t:'Precio por caja',n:1},{t:'Subtotal',n:1}],q.lineas.map(l=>[esc(corto(v,l.producto)),num(l.cajas),soles(l.neto),soles(l.subtotal)]))}
+    <dl class="cli-totales"><div><dt>Subtotal</dt><dd>${soles(q.subtotal)}</dd></div><div><dt>IGV 18 %</dt><dd>${soles(q.igv)}</dd></div><div class="total"><dt>Total</dt><dd>${soles(c.pedido?.total??q.total)}</dd></div></dl>
+    <p class="nota">${q.descuento?`Incluye un descuento de ${q.descuento} %. `:''}Forma de pago: ${esc(PAGO_CLIENTE[c.pago]||c.pago)}.</p></div>`;
+}
+function cuadroDestino(c){
+  const d=c.destino;
+  return `<div class="cli-card"><h3>Lugar de entrega</h3><p class="cli-dir">${icono('camion')}<span><strong>${esc(d.direccion)}</strong>${d.referencia?`<small>${esc(d.referencia)}</small>`:''}</span></p>
+    <p class="nota">Recibes entre las ${esc(d.ventana.desde)} y las ${esc(d.ventana.hasta)}. ${d.cambiada?'Cambiaste la dirección y el transporte ya la tiene.':d.confirmada?'Dirección confirmada.':'Confirma que es correcta o cámbiala.'}</p>
+    ${d.editable?`<div class="acciones">${d.confirmada?'':`<button class="boton" data-destino-ok="${esc(c.id)}">Es correcta</button>`}<button class="boton suave" data-destino="${esc(c.id)}">Cambiar dirección</button></div>`:''}</div>`;
+}
+function lineaTiempo(c){
+  if(!c.hitos.length)return '';
+  const quita=x=>x.replace(/^Entrega \d+: /,'');void quita;
+  return `<details class="cli-tl" ${c.estado==='ABIERTO'?'open':''}><summary>Historial del pedido <small>${c.hitos.length} hitos</small></summary>
+    <ol class="tl">${[...c.hitos].reverse().map(h=>`<li class="${esc(h.tono)}"><time>${fecha(h.fecha)}${h.hora?`<b>${esc(h.hora)}</b>`:''}</time><div><p><strong>${esc(h.titulo)}</strong></p>${h.detalle?`<p class="nota">${esc(h.detalle)}</p>`:''}${h.doc?`<button type="button" class="enlace-doc" data-doc="${esc(h.doc)}">Ver ${esc(h.doc)}</button>`:''}</div></li>`).join('')}</ol></details>`;
+}
+function documentosPedido(v,c){
+  const L=(v.docs||[]).filter(d=>d.caso===c.id);
+  if(!L.length)return '';
+  return `<div class="cli-card"><h3>Documentos</h3><p class="nota">Ábrelos para revisarlos antes de descargarlos.</p>
+    <ul class="cli-docs">${L.map(d=>`<li><button type="button" class="enlace-doc" data-doc="${esc(d.id)}">${esc(d.tipo)} ${esc(d.id)}</button><small>${fecha(d.fecha)}${d.deSimulacion?' · simulado':''}</small></li>`).join('')}</ul></div>`;
 }
 export function portalCliente(v){
   const casos=[...v.casos].reverse();
-  return `<header class="agente-cab cliente-cab"><span class="agente-codigo">${icono('cliente')}</span><div><h1>${esc(v.cliente.nombre)}</h1><p>Así ve su operación el cliente: sus pedidos, el seguimiento y sus documentos. No ve stock, costos, márgenes, lotes ni a otros clientes.</p></div></header>
-    ${casos.length?casos.map(c=>{const paso=pasoCliente(c);return `<section class="pedido-cliente"><h2>${c.pedido?`Pedido ${esc(c.pedido.id)}`:`Cotización ${esc(c.cotizacion?.id||c.id)}`} ${estado(c.estado)}</h2>
+  const todas=casos.flatMap(c=>c.estado==='ABIERTO'?porResponder(v,c).map(p=>({...p,caso:c.id})):[]);
+  const avisos=(v.chat||[]).filter(m=>m.aviso).slice(-5).reverse();
+  return `<header class="cli-cab"><span class="agente-codigo">${icono('cliente')}</span><div><h1>${esc(v.cliente.nombre)}</h1><p>Aquí sigues tus pedidos de principio a fin, ves los avisos de la operación y confirmas lo que te pedimos. Entregas en ${esc(v.cliente.direccion)}, de ${esc(v.cliente.ventana.desde)} a ${esc(v.cliente.ventana.hasta)}.</p></div></header>
+    ${todas.length?`<section class="cli-responder" aria-live="polite"><h2>${icono('alerta')}Necesitamos tu respuesta <small>${todas.length}</small></h2>
+      <ul>${todas.map(p=>`<li><div><strong>${esc(p.titulo)}</strong><p>${esc(p.detalle)}</p></div><div class="acciones">${p.botones}</div></li>`).join('')}</ul></section>`:''}
+    ${casos.length?casos.map(c=>{const paso=pasoCliente(c);return `<section class="pedido-cliente"><header class="ped-cab"><h2>${c.pedido?`Pedido ${esc(c.pedido.id)}`:`Cotización ${esc(c.cotizacion?.id||c.id)}`}</h2>${estado(c.estado)}<span class="ped-total">${soles(c.pedido?.total??c.cotizacion?.total)} con IGV</span></header>
       ${paso>=0?`<ol class="pasos-cliente">${PASOS_CLIENTE.map((p,i)=>`<li class="${i<paso?'hecho':i===paso?'actual':''}"><span>${i<paso?icono('listo'):i+1}</span>${p}</li>`).join('')}</ol>`:''}
-      ${c.cotizacion?`<p>${esc(frase(v,c.cotizacion.lineas))}. <strong>${soles(c.pedido?.total??c.cotizacion.total)}</strong> con IGV${c.cotizacion.descuento?`, descuento ${c.cotizacion.descuento} %`:''}.</p>`:''}
-      ${!c.pedido&&c.opciones.length&&c.estado==='ABIERTO'?`<div class="alternativas">${c.opciones.map(o=>`<article class="${c.aceptacion===o.id?'elegida':''}"><h3>${o.id}) ${esc(o.titulo)}</h3><ul>${o.entregas.map(e=>`<li>${fecha(e.fecha)}: ${esc(lineas(v,e.lineas))}</li>`).join('')}</ul><button class="boton ${c.aceptacion===o.id?'':'suave'}" data-decir="Opción ${o.id}">${c.aceptacion===o.id?'Elegida':'Elegir'}</button></article>`).join('')}</div>${c.aceptacion?'<button class="boton" data-decir="Confirmo el pedido">Confirmar el pedido</button>':''}`:''}
+      ${!c.pedido&&c.opciones.length&&c.estado==='ABIERTO'?`<div class="cli-card"><h3>Elige cómo quieres recibirlo</h3><div class="alternativas">${c.opciones.map(o=>`<article class="${c.aceptacion===o.id?'elegida':''}"><h3>${o.id}) ${esc(o.titulo)}</h3><ul>${o.entregas.map(e=>`<li>${fecha(e.fecha)}: ${esc(lineas(v,e.lineas))}</li>`).join('')}</ul><button class="boton ${c.aceptacion===o.id?'':'suave'}" data-decir="Opción ${o.id}">${c.aceptacion===o.id?'Elegida':'Elegir'}</button></article>`).join('')}</div></div>`:''}
+      <div class="cli-dos">${cuadroPedido(v,c)}${cuadroDestino(c)}</div>
       ${c.entregas.length?`<div class="entregas-cliente">${c.entregas.map(e=>tarjetaEntrega(v,c,e)).join('')}</div>`:''}
-      ${c.cambios.map(x=>`<div class="resultado"><p><strong>Necesitamos tu respuesta.</strong> La entrega ${x.entrega} pasaría del ${fecha(x.fechaActual)} al ${fecha(x.fechaNueva)}.</p><div class="acciones"><button class="boton" data-decir="Acepto la nueva fecha">Aceptar</button> <button class="boton suave" data-decir="No acepto">No aceptar</button></div></div>`).join('')}
-      ${c.facturas.length?tabla([{t:'Factura'},{t:'Total',n:1},{t:'Saldo',n:1},{t:'Vence'},{t:'Estado'}],c.facturas.map(x=>[esc(x.id),soles(x.total),soles(x.saldo),fecha(x.vence),estado(x.estado)])):''}
+      ${c.facturas.length?`<div class="cli-card"><h3>Facturas y pagos</h3>${tabla([{t:'Factura'},{t:'Total',n:1},{t:'Saldo',n:1},{t:'Vence'},{t:'Estado'}],c.facturas.map(x=>[`<button type="button" class="enlace-doc" data-doc="${esc(x.id)}">${esc(x.id)}</button>`,soles(x.total),soles(x.saldo),fecha(x.vence),estado(x.estado)]))}</div>`:''}
       ${c.atenciones.map(a=>`<p class="nota">Atención ${esc(a.id)} con ${esc(a.responsable)}: ${a.estado==='ATENDIDO'?esc(a.respuesta):'en revisión'}.</p>`).join('')}
+      <div class="cli-dos">${lineaTiempo(c)}${documentosPedido(v,c)}</div>
     </section>`;}).join(''):'<section><p class="vacio">Todavía no tienes pedidos. Escribe en el chat qué necesitas y para qué día.</p></section>'}
+    ${avisos.length?`<section class="cli-avisos"><h2>Avisos recientes</h2><ul>${avisos.map(m=>`<li><time>${fecha(m.fecha)}</time><span>${esc(m.texto)}</span></li>`).join('')}</ul></section>`:''}
     <section><h2>Catálogo</h2><ul class="catalogo">${v.productos.map(p=>`<li><span class="envase">${envase(p.id)}</span><div><strong>${esc(p.nombre)}</strong><span>${esc(p.presentacion)}</span><b>${soles(p.precio)} <small>+ IGV</small></b></div></li>`).join('')}</ul></section>`;
 }

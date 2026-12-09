@@ -28,24 +28,53 @@ export function tabHistorial(v,ui,id){
       ${eventos.length>12&&!ui.todo?`<button class="boton suave" data-todo>Ver los ${eventos.length} registros</button>`:''}</section>`;
 }
 
-// Documento abierto en la hoja lateral, con los que lo respaldan.
+// Vista previa: el mismo archivo que se descarga, dentro de una hoja, para revisarlo antes de bajarlo o imprimirlo.
 export function visorDocumento(v,d){
-  const rel=(d.rel||[]).map(i=>v.docs.find(x=>x.id===i)).filter(Boolean);
-  return `<div class="visor"><header><div><p class="visor-tipo">${esc(d.tipo)}</p><h2 id="hojaTitulo" class="visor-id">${esc(d.id)}</h2></div>
+  const lista=v.docs||[];
+  const rel=(d.rel||[]).map(i=>lista.find(x=>x.id===i)).filter(Boolean);
+  const sust=lista.filter(x=>(x.rel||[]).includes(d.id));
+  const enlaces=l=>l.map(r=>`<li><button type="button" class="enlace-doc" data-doc="${esc(r.id)}">${esc(r.id)}</button> <span>${esc(r.tipo)}</span></li>`).join('');
+  return `<div class="visor visor-previa"><header><div><p class="visor-tipo">Vista previa · ${esc(d.tipo)}</p><h2 id="hojaTitulo" class="visor-id">${esc(d.id)}</h2></div>
       <button type="button" class="cerrar" data-cerrar aria-label="Cerrar">✕</button></header>
-    <div class="hoja-cuerpo"><p class="sello">${esc(d.marca)}</p>
-      <p class="visor-sub">${esc(d.titulo)} · ${fecha(d.fecha)} · ${estado(String(d.estado).replaceAll(' ','_'))}${d.caso?` · ${esc(d.caso)}`:''}</p>
-      ${d.filas?.length?`<dl class="visor-datos">${d.filas.map(([k,x])=>`<div><dt>${esc(k)}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>`:''}
-      ${d.tabla?tabla(d.tabla.cols.map(t=>({t})),d.tabla.filas.map(f=>f.map(c=>esc(Array.isArray(c)?c.join(' · '):c)))):''}
-      ${rel.length?`<section><h3>Respaldado por</h3><ul class="visor-rel">${rel.map(r=>`<li><button type="button" class="enlace-doc" data-doc="${esc(r.id)}">${esc(r.id)}</button> <span>${esc(r.tipo)}</span></li>`).join('')}</ul></section>`:''}
-      ${(v.docs.filter(x=>(x.rel||[]).includes(d.id))).length?`<section><h3>Sustenta a</h3><ul class="visor-rel">${v.docs.filter(x=>(x.rel||[]).includes(d.id)).map(r=>`<li><button type="button" class="enlace-doc" data-doc="${esc(r.id)}">${esc(r.id)}</button> <span>${esc(r.tipo)}</span></li>`).join('')}</ul></section>`:''}
-    <p><button type="button" class="boton suave chico" data-doc-bajar="${esc(d.id)}">Descargar</button></p>
+    <div class="hoja-cuerpo">
+      <p class="previa-nota">Así quedará el archivo. Revisa que los datos estén conformes y recién entonces descárgalo o imprímelo.</p>
+      <iframe class="previa-hoja" title="Vista previa de ${esc(d.id)}" sandbox="allow-same-origin allow-modals" srcdoc="${esc(documentoImprimible(v,d))}"></iframe>
+      <div class="previa-acciones"><button type="button" class="boton" data-doc-bajar="${esc(d.id)}">Descargar</button><button type="button" class="boton suave" data-doc-imprimir>Imprimir o guardar en PDF</button></div>
+      ${rel.length?`<section><h3>Respaldado por</h3><ul class="visor-rel">${enlaces(rel)}</ul></section>`:''}
+      ${sust.length?`<section><h3>Sustenta a</h3><ul class="visor-rel">${enlaces(sust)}</ul></section>`:''}
     </div></div>`;
 }
 
-// Archivo imprimible (se guarda como HTML y se puede imprimir a PDF).
+const TITULO_DOC={'Guía de remisión':'Guía de remisión electrónica · remitente','Factura':'Factura electrónica','Comprobante de anticipo':'Comprobante de anticipo','Cotización':'Cotización','Pedido':'Pedido de venta','Acta de recepción':'Acta de recepción de mercadería','Lista de picking':'Lista de picking','Orden de producción':'Orden de producción','Orden de compra':'Orden de compra','Certificado de calidad':'Certificado de calidad','Ingreso de lote':'Ingreso de lote al almacén'};
+const FIRMAS={'Guía de remisión':['Despachado por (almacén)','Conductor','Recibido por (cliente)'],'Acta de recepción':['Entregado por (conductor)','Recibido por (cliente)'],'Lista de picking':['Operario','Verificador'],'Orden de compra':['Abastecimiento','Proveedor'],'Certificado de calidad':['Analista de laboratorio','Jefe de Calidad'],'Ingreso de lote':['Almacén','Calidad']};
+
+// Archivo imprimible (se guarda como HTML y se puede imprimir a PDF). Todos los datos se escapan antes de insertarse.
 export function documentoImprimible(v,d){
   const rel=(d.rel||[]).join(', ');
-  const fila=(k,x)=>`<tr><th>${esc(k)}</th><td>${esc(x)}</td></tr>`;
-  return `<!doctype html><html lang="es"><meta charset="utf-8"><title>${esc(d.id)}</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:720px;margin:32px auto;color:#14213d}h1{font-size:22px;margin:0}.sello{border:2px dashed #a72224;color:#a72224;display:inline-block;padding:4px 10px;font-weight:700;margin:12px 0}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border-bottom:1px solid #dde4f1;padding:6px 8px;text-align:left}th{color:#55617c;font-weight:600;width:34%}small{color:#55617c}</style><body><small>${esc(d.tipo)}</small><h1>${esc(d.id)}</h1><div class="sello">${esc(d.marca)}</div><p>${esc(d.titulo)} · ${esc(d.fecha)} · ${esc(d.estado)}${d.caso?` · ${esc(d.caso)}`:''}</p><table>${(d.filas||[]).map(([k,x])=>fila(k,x)).join('')}</table>${d.tabla?`<table><thead><tr>${d.tabla.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${d.tabla.filas.map(f=>`<tr>${f.map(c=>`<td>${esc(Array.isArray(c)?c.join(' · '):c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`:''}${rel?`<p><small>Respaldado por: ${esc(rel)}</small></p>`:''}</body></html>`;
+  const filas=d.filas||[];
+  const celda=c=>esc(Array.isArray(c)?c.join(' · '):c);
+  const numerica=(i)=>d.tabla.filas.every(f=>/^[\sS/$.,0-9-]+$/.test(String(f[i]??'')));
+  const firmas=FIRMAS[d.tipo]||[];
+  const css=`@page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#14213d;background:#fff}
+  .hoja{position:relative;max-width:760px;margin:0 auto;padding:26px 30px 22px;overflow:hidden}
+  .marca{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%) rotate(-24deg);font:800 54px/1 system-ui,sans-serif;color:rgba(167,34,36,.09);white-space:nowrap;letter-spacing:2px;pointer-events:none}
+  .cab{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;border-bottom:3px solid #0f2763;padding-bottom:12px}
+  .emisor b{font:900 24px Georgia,serif;color:#152b61;letter-spacing:-1px}.emisor small{display:block;color:#55617c}
+  .caja{border:2px solid #0f2763;border-radius:6px;padding:8px 14px;text-align:center;min-width:210px}.caja small{display:block;color:#55617c;font-weight:600}.caja strong{display:block;font-size:17px;color:#0f2763;margin-top:2px}
+  h1{font-size:15px;margin:16px 0 2px;color:#0f2763}.sub{color:#55617c;margin:0 0 10px}
+  .sello{display:inline-block;border:2px dashed #a72224;color:#a72224;padding:3px 10px;font-weight:700;font-size:12px;margin:2px 0 12px}
+  .datos{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid #c9d3e6;border-radius:6px;margin:6px 0 14px}
+  .datos div{padding:6px 10px;border-bottom:1px solid #e3e9f4}.datos div:nth-child(odd){border-right:1px solid #e3e9f4}.datos dt{font-size:11px;color:#55617c;font-weight:600;margin:0}.datos dd{margin:1px 0 0;font-weight:600}
+  table{border-collapse:collapse;width:100%;margin:6px 0 14px}th,td{padding:6px 9px;text-align:left;border-bottom:1px solid #dde4f1}thead th{background:#eef3fb;color:#33436b;font-size:12px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+  .firmas{display:flex;gap:26px;margin-top:38px}.firmas div{flex:1;border-top:1px solid #55617c;padding-top:4px;text-align:center;font-size:11.5px;color:#55617c}
+  .pie{margin-top:22px;padding-top:8px;border-top:1px solid #dde4f1;font-size:11px;color:#55617c}`;
+  const cuerpo=`<div class="hoja"><div class="marca">SIMULADO</div>
+    <div class="cab"><div class="emisor"><b>GLORIA</b><small>Gloria S.A. (ficticio) · RUC 20000000001 (ficticio)</small><small>Prototipo académico UNI · GE703 Grupo 6</small></div>
+      <div class="caja"><small>${esc(TITULO_DOC[d.tipo]||d.tipo)}</small><strong>${esc(d.id)}</strong><small>${esc(d.fecha||'')}${d.caso?` · ${esc(d.caso)}`:''}</small></div></div>
+    <h1>${esc(d.titulo)}</h1><p class="sub">Estado: ${esc(String(d.estado).replaceAll('_',' ').toLowerCase())}</p><div class="sello">${esc(d.marca)}</div>
+    ${filas.length?`<dl class="datos">${filas.map(([k,x])=>`<div><dt>${esc(k)}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>`:''}
+    ${d.tabla?`<table><thead><tr>${d.tabla.cols.map((c,i)=>`<th class="${numerica(i)?'n':''}">${esc(c)}</th>`).join('')}</tr></thead><tbody>${d.tabla.filas.map(f=>`<tr>${f.map((c,i)=>`<td class="${numerica(i)?'n':''}">${celda(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`:''}
+    ${firmas.length?`<div class="firmas">${firmas.map(x=>`<div>${esc(x)}</div>`).join('')}</div>`:''}
+    <div class="pie">${rel?`Documentos que lo respaldan: ${esc(rel)}. `:''}Documento generado por el Centro SIE a partir del estado del negocio. Datos sintéticos, sin validez tributaria ni legal.</div></div>`;
+  return `<!doctype html><html lang="es"><meta charset="utf-8"><title>${esc(d.id)}</title><style>${css}</style><body>${cuerpo}</body></html>`;
 }

@@ -17,7 +17,8 @@ with sync_playwright() as p:
     api(pg,'aceptar_alternativa',{'opcion':'A'},'cliente')
     for ag in ['PM','A3','A6','QM']:
         pg.goto(f'http://localhost:3111/#/agente/{ag}'); pg.wait_for_timeout(1000)
-        pg.click('[data-simular]'); pg.wait_for_timeout(1200)
+        pg.click('[data-simular]'); pg.wait_for_timeout(400)
+        pg.click('[data-simular-tipo]:not([disabled])'); pg.wait_for_timeout(1200)
     pg.goto('http://localhost:3111/#/agente/PM'); pg.wait_for_timeout(800)
     pg.click('[data-tab="agPM:his"]'); pg.wait_for_timeout(500)
     pg.screenshot(path='/tmp/shots/c_pm_hist.png')

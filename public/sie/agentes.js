@@ -179,20 +179,67 @@ function tabProceso(v){
       p.entradas.map(l=>[`<strong class="etiqueta-lote">${esc(l.id)}</strong>${l.origen?`<br><small>${esc(l.origen)}${l.producido?` · ${f(v,l.producido)}`:''}</small>`:''}`,esc(l.producto),num(l.cajas),esc(l.almacen),
         `${estado(l.estado)}${l.resultados?`<br><small>resultados el ${f(v,l.resultados)}</small>`:''}`,`<code>${esc(l.ubicacion)}</code>`,l.hus]),{vacio:'Sin lotes.'}))}`;
 }
+// ---- Qué hay en el almacén: cifras por estado y lista por zona, con acceso directo a la paleta en el 3D ----
+const sumaP=(L,f)=>L.filter(f).reduce((t,p)=>t+p.cajas,0);
+const quitarD=x=>String(x).replace(/ <small>.*<\/small>/,'');
+function diasHasta(v,iso){const n=Math.round((Date.parse(iso+'T12:00:00Z')-Date.parse(v.hoy+'T12:00:00Z'))/86400000);return n<=0?'hoy':n===1?'mañana':`en ${n} días`;}
+function cifrasAlmacen(v){
+  const P=v.wms.palets,lib=suma(v.disponibilidad,d=>d.disponible),res=suma(v.disponibilidad,d=>d.reservado);
+  const k=(titulo,cajas,nota,tono)=>`<div class="alm-k ${tono}"><p>${esc(titulo)}</p><strong>${num(cajas)}</strong><small>${esc(nota)}</small></div>`;
+  const hu=z=>P.filter(p=>p.zona===z).length;
+  return `<div class="alm-kpis">${k('Libre para vender',lib,`${hu('RACK')} ${hu('RACK')===1?'paleta':'paletas'} en racks`,'bien')}${k('Reservado',res,'para pedidos confirmados','info')}
+    ${k('En inspección',sumaP(P,p=>p.zona==='INSP'),`${hu('INSP')} ${hu('INSP')===1?'paleta esperando':'paletas esperando'} a Calidad`,'aviso')}${k('Retenido',sumaP(P,p=>p.zona==='RET'),`${hu('RET')} ${hu('RET')===1?'paleta bloqueada':'paletas bloqueadas'}`,'retenido')}
+    ${k('Rechazado',sumaP(P,p=>p.zona==='RECH'),`${hu('RECH')} ${hu('RECH')===1?'paleta fuera':'paletas fuera'} de venta`,'mal')}${k('En el muelle',sumaP(P,p=>p.zona==='DSP'),`${hu('DSP')} ${hu('DSP')===1?'paleta lista':'paletas listas'} para cargar`,'neutro')}</div>`;
+}
+function zonasAlmacen(v){
+  const P=v.wms.palets,L=Object.fromEntries(v.lotes.map(l=>[l.id,l]));
+  const item=(hu,titulo,detalle,cifra)=>`<li><button type="button" class="alm-item" data-ver-hu="${esc(hu)}"><span><strong>${titulo}</strong><small>${detalle}</small></span><b>${cifra}</b></button></li>`;
+  const porLote=zona=>{
+    const m={};for(const p of P.filter(x=>x.zona===zona)){(m[p.lote]??=[]).push(p);}
+    return Object.entries(m).map(([id,ps])=>({id,ps,l:L[id],cajas:ps.reduce((t,p)=>t+p.cajas,0)}));
+  };
+  const grupo=(clase,titulo,lista,vacio)=>`<section class="alm-grupo ${clase}"><h3>${esc(titulo)}</h3>${lista.length?`<ul>${lista.join('')}</ul>`:`<p class="vacio">${esc(vacio)}</p>`}</section>`;
+  const racks=v.productos.map(pr=>{
+    const ps=P.filter(p=>p.zona==='RACK'&&p.producto===pr.id&&p.estado==='LIBERADO');if(!ps.length)return null;
+    const d=v.disponibilidad.find(x=>x.producto===pr.id);
+    return item(ps[0].id,esc(pr.corto),`${ps.length} ${ps.length===1?'paleta':'paletas'} · ${d?`reservado ${num(d.reservado)} · disponible ${num(d.disponible)}`:'liberado'}`,num(ps.reduce((t,p)=>t+p.cajas,0)));
+  }).filter(Boolean);
+  const insp=porLote('INSP').map(g=>item(g.ps[0].id,`${esc(g.id)}`,`${esc(corto(v,g.ps[0].producto))} · ${g.ps.length} ${g.ps.length===1?'paleta':'paletas'} · ${g.l?.resultadosEl?`resultados ${diasHasta(v,g.l.resultadosEl)} (${quitarD(fecha(g.l.resultadosEl))})`:'resultados listos, falta la decisión de Calidad'}`,num(g.cajas)));
+  const ret=porLote('RET').map(g=>item(g.ps[0].id,esc(g.id),`${esc(corto(v,g.ps[0].producto))} · ${g.ps.length} paletas · Calidad puede reevaluarlo`,num(g.cajas)));
+  const rech=porLote('RECH').map(g=>item(g.ps[0].id,esc(g.id),`${esc(corto(v,g.ps[0].producto))} · ${g.ps.length} paletas · fuera de especificación`,num(g.cajas)));
+  const mu={};for(const p of P.filter(x=>x.zona==='DSP'))(mu[p.staging||'—']??=[]).push(p);
+  const muelle=Object.entries(mu).map(([ref,ps])=>item(ps[0].id,esc(ref.replace(':',' · entrega ')),`${ps.length} paletas de ${esc(corto(v,ps[0].producto))}`,num(ps.reduce((t,p)=>t+p.cajas,0))));
+  return `<aside class="alm-panel" aria-label="Qué hay en el almacén"><p class="alm-ayuda">Toca una línea para verla en el almacén 3D.</p>
+    ${grupo('bien','Libre, en racks',racks,'No hay producto liberado en racks.')}${grupo('aviso','En inspección (cuarentena)',insp,'Nada en inspección.')}
+    ${grupo('retenido','Retenido',ret,'Nada retenido.')}${grupo('mal','Rechazado',rech,'Nada rechazado.')}${grupo('neutro','En el muelle, para cargar',muelle,'Ninguna entrega en el muelle.')}</aside>`;
+}
+
 export function panelA4(v,ui){
-  const T=pestanas(ui,'a4',[['3d','Almacén 3D'],['pro','Proceso'],['inv','Inventario'],['mov','Movimientos'],['sal','Salidas y conteo'],['doc','Documentos'],['his','Historial']],'3d');
+  const T=pestanas(ui,'a4',[['3d','Almacén'],['pro','Proceso'],['inv','Existencias'],['mov','Movimientos'],['sal','Salidas y conteo'],['doc','Documentos'],['his','Historial']],'3d');
   const ajustes=v.aprobaciones.some(a=>a.agente==='A4')?sec('Ajustes por autorizar',listaControles(v,{agente:'A4'})):'';
   let cuerpo;
-  if(T.act==='3d')cuerpo=`<div class="e3d-marco" data-escena="wms"></div>`;
+  if(T.act==='3d')cuerpo=`${cifrasAlmacen(v)}<div class="alm-dos"><div class="e3d-marco" data-escena="wms"></div>${zonasAlmacen(v)}</div>`;
   else if(T.act==='pro')cuerpo=tabProceso(v);
   else if(T.act==='doc')cuerpo=tabDocumentos(v,ui,'A4');
   else if(T.act==='his')cuerpo=tabHistorial(v,ui,'A4');
   else if(T.act==='inv'){
-    cuerpo=v.wms.almacenes.map(a=>{
-      const p=v.wms.palets.filter(x=>x.almacen===a.id).sort((x,y)=>x.vence.localeCompare(y.vence)||x.ubicacion.localeCompare(y.ubicacion));
-      return p.length?`<section class="almacen"><h2>${esc(a.nombre)} <small>${num(a.cajas)} cajas · ${a.paletas} paletas · ${a.ocupacion} % del rack</small></h2>${tabla([{t:'HU'},{t:'Producto'},{t:'Lote'},{t:'Cajas',n:1},{t:'Ubicación'},{t:'Calidad'},{t:'Vence'}],
-        p.map(x=>[`<code>${esc(x.id)}</code>`,esc(x.nombre),`<strong class="etiqueta-lote">${esc(x.lote)}</strong>${x.fefo?' <span class="chip-fefo">sale primero</span>':''}`,num(x.cajas),`<code>${esc(x.ubicacion)}</code>`,estado(x.estado),f(v,x.vence)]))}</section>`:'';
+    const nombreAlm=Object.fromEntries(v.wms.almacenes.map(a=>[a.id,a.nombre]));
+    const porProducto=v.productos.map(pr=>{
+      const ls=v.lotes.filter(l=>l.producto===pr.id),c=e=>suma(ls.filter(l=>l.estado===e),l=>l.cajas),d=v.disponibilidad.find(x=>x.producto===pr.id)||{};
+      const total=suma(ls,l=>l.cajas);
+      return `<div class="stock-fila"><h3>${esc(pr.corto)} <small>${num(total)} cajas físicas en ${ls.filter(l=>l.cajas>0).length} lotes</small></h3>
+        ${barra([{t:'Libre',v:Math.max(0,d.disponible||0),c:'sv-libre'},{t:'Reservado',v:d.reservado||0,c:'sv-res'},{t:'En inspección',v:c('EN_INSPECCION'),c:'sv-insp'},{t:'Retenido',v:c('RETENIDO'),c:'sv-ret'},{t:'Rechazado',v:c('RECHAZADO'),c:'sv-rech'}],{total,titulo:`Existencias de ${pr.corto}`})}</div>`;
     }).join('');
+    const lotes=[...v.lotes].filter(l=>l.cajas>0||l.estado==='RECHAZADO').sort((a,b)=>({EN_INSPECCION:0,RETENIDO:1,RECHAZADO:2,LIBERADO:3}[a.estado]-{EN_INSPECCION:0,RETENIDO:1,RECHAZADO:2,LIBERADO:3}[b.estado])||a.vence.localeCompare(b.vence));
+    const tablaLotes=tabla([{t:'Lote'},{t:'Producto'},{t:'Almacén'},{t:'Cajas',n:1},{t:'Calidad'},{t:'Dónde está'},{t:'Liberación'},{t:'Vence'}],
+      lotes.map(l=>[`<strong class="etiqueta-lote">${esc(l.id)}</strong>`,esc(corto(v,l.producto)),esc(nombreAlm[l.almacen]||l.almacen),num(l.cajas),estado(l.estado),`<code>${esc(l.ubicacion||'—')}</code>`,
+        l.estado==='EN_INSPECCION'?(l.resultadosEl?`Resultados ${diasHasta(v,l.resultadosEl)}<br><small>${quitarD(fecha(l.resultadosEl))}</small>`:'Falta la decisión de Calidad'):l.estado==='LIBERADO'?'Liberado':l.estado==='RETENIDO'?'Calidad puede reevaluarlo':'Fuera de venta',f(v,l.vence)]),{vacio:'Sin lotes.'});
+    const detalle=v.wms.almacenes.map(a=>{
+      const p=v.wms.palets.filter(x=>x.almacen===a.id).sort((x,y)=>x.vence.localeCompare(y.vence)||x.ubicacion.localeCompare(y.ubicacion));
+      return p.length?`<details class="almacen"><summary>${esc(a.nombre)} <small>${num(a.cajas)} cajas · ${a.paletas} paletas · ${a.ocupacion} % del rack</small></summary>${tabla([{t:'HU'},{t:'Producto'},{t:'Lote'},{t:'Cajas',n:1},{t:'Ubicación'},{t:'Calidad'},{t:'Vence'}],
+        p.map(x=>[`<code>${esc(x.id)}</code>`,esc(x.nombre),`<strong class="etiqueta-lote">${esc(x.lote)}</strong>${x.fefo?' <span class="chip-fefo">sale primero</span>':''}`,num(x.cajas),`<code>${esc(x.ubicacion)}</code>`,estado(x.estado),f(v,x.vence)]))}</details>`:'';
+    }).join('');
+    cuerpo=`${cifrasAlmacen(v)}${sec('Existencias por producto',porProducto)}${sec('Lotes',tablaLotes)}${sec('Paletas por almacén',detalle)}`;
   }else if(T.act==='mov'){
     const l=v.wms.movimientos,ver=ui.todo?l:l.slice(0,60);
     cuerpo=`<section><h2>Movimientos <small>${v.wms.totalMovimientos} registrados</small></h2>${tabla([{t:'Fecha'},{t:'Movimiento'},{t:'HU'},{t:'Lote'},{t:'Desde'},{t:'Hacia'},{t:'Cajas',n:1},{t:'Motivo'}],

@@ -2,7 +2,7 @@
 import {esc,soles,fecha,dplus,icono,datosTabla,avisar,hora} from './ui.js';
 import * as V from './vistas.js';
 import {animar} from './mapa.js';
-import {montarEscenas} from './escenas.js';
+import {montarEscenas,escenaViva} from './escenas.js';
 import {visorDocumento,documentoImprimible} from './documentos.js';
 import {relevantes,VERBOS} from './comun.js';
 
@@ -165,11 +165,11 @@ function pintarCabecera(){
       <button class="boton chico ${S.reproducir?'':'suave'}" data-reproducir aria-pressed="${S.reproducir}" title="Avanza un día cada ${S.velocidad} segundos y se detiene si una persona debe decidir">${icono(S.reproducir?'pausa':'jugar')}${S.reproducir?'Pausar':'Reproducir'}</button>
       ${cli?'':`<select class="velocidad" data-velocidad aria-label="Velocidad del reloj">${[[12,'×1'],[6,'×2'],[3,'×4']].map(([s,t])=>`<option value="${s}" ${s===S.velocidad?'selected':''}>${t}</option>`).join('')}</select><button class="boton suave chico" data-puntos title="Guardar el estado y volver a él después">Puntos${v.puntos?.length?` <small>${v.puntos.length}</small>`:''}</button>`}
       ${pausa?`<small class="pausa">${esc(pausa)}</small>`:''}</div>
-    <span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
+    <button class="boton boton-chat" data-chat="${S.chatAbierto?'cerrar':'abrir'}" aria-expanded="${S.chatAbierto}">${icono('chat')}<span>Chat<span class="largo"> del cliente</span></span>${nuevos&&!S.chatAbierto?`<b class="contador">${nuevos}</b>`:''}</button>
+    <div class="cab-sim"><span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
     <label class="campo-cab">Escenario<select data-escenario-sel>${Object.entries(v.escenarios).map(([k,e])=>`<option value="${k}" ${k===v.escenario?'selected':''}>${esc(e.corto||e.nombre)}</option>`).join('')}</select></label>
     <button class="boton suave chico" data-escenario="${v.escenario}">Reiniciar</button>
-    ${cli?'':`<label class="campo-cab actuar ${S.ui.actuar?'forzado':''}">Actuar como<select data-actuar><option value="">Quien corresponde</option>${Object.entries(v.roles).filter(([k])=>k!=='sistema').map(([k,t])=>`<option value="${k}" ${k===S.ui.actuar?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}
-    <button class="boton boton-chat" data-chat="${S.chatAbierto?'cerrar':'abrir'}" aria-expanded="${S.chatAbierto}">${icono('chat')}<span>Chat<span class="largo"> del cliente</span></span>${nuevos&&!S.chatAbierto?`<b class="contador">${nuevos}</b>`:''}</button>`;
+    ${cli?'':`<label class="campo-cab actuar ${S.ui.actuar?'forzado':''}">Actuar como<select data-actuar><option value="">Quien corresponde</option>${Object.entries(v.roles).filter(([k])=>k!=='sistema').map(([k,t])=>`<option value="${k}" ${k===S.ui.actuar?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}</div>`;
   void r;
 }
 
@@ -286,6 +286,12 @@ function hojaSimular(id){
     <div class="hoja-cuerpo"><button type="button" class="boton" data-simular-tipo="${esc(id)}:ALEATORIA" ${hay?'':'disabled'}>Aleatoria</button>
     <ul class="menu-sim">${lista.map(h=>`<li><button type="button" class="boton suave" data-simular-tipo="${esc(id)}:${esc(h.id)}" ${h.falta?'disabled':''}>${esc(h.nombre)}</button>${h.falta?`<small>${esc(h.falta)}</small>`:''}</li>`).join('')}</ul></div></div>`);
 }
+function hojaDestino(idCaso){
+  const c=S.v.casos.find(x=>x.id===idCaso);if(!c)return;
+  abrirHoja(`<form data-hoja="destino" data-caso="${esc(c.id)}">${marco('Cambiar el lugar de entrega',`<p class="hoja-detalle">Escribe la dirección completa. Transporte revisa que la ruta y tu horario de recepción sigan cumpliéndose.</p>
+    <label class="campo">Dirección (calle, número y distrito)<input name="direccion" required minlength="8" maxlength="160" value="${esc(c.destino.direccion)}" autocomplete="street-address"></label>
+    <label class="campo">Referencia para el conductor (opcional)<input name="referencia" maxlength="120" value="${esc(c.destino.referencia||'')}" placeholder="Por ejemplo: portón azul, frente al mercado"></label>`,'<button class="boton">Guardar dirección</button>')}</form>`);
+}
 function hojaPuntos(){
   const ps=S.v.puntos||[];
   abrirHoja(`<div class="visor"><header><h2 id="hojaTitulo">Puntos del reloj</h2><button type="button" class="cerrar" data-cerrar aria-label="Cerrar">${icono('cerrar')}</button></header>
@@ -316,7 +322,9 @@ async function enviarHoja(form){
   const tipo=form.dataset.hoja,datos=new FormData(form);
   if(tipo==='confirmar'){cerrarHoja();return S.alAceptar?.();}
   let d;
-  if(tipo==='decision'){
+  if(tipo==='destino'){
+    d=await accionar('cambiar_destino',{caso:form.dataset.caso,direccion:String(datos.get('direccion')||''),referencia:String(datos.get('referencia')||'')},'cliente');
+  }else if(tipo==='decision'){
     d=await accionar('decidir',{aprobacion:form.dataset.id,decision:datos.get('decision'),motivo:String(datos.get('motivo')||''),factura:datos.get('factura')||undefined},datos.get('rol'));
   }else if(tipo==='tarea'){
     const t=S.tarea,params={...t.params};
@@ -398,7 +406,12 @@ document.addEventListener('click',async e=>{
   if(d.simular)return hojaSimular(d.simular);
   if(d.simularTipo){const [ag,tipo]=d.simularTipo.split(':');const r=await accionar('simular',{agente:ag,tipo},'sistema',{mensaje:false});cerrarHoja();if(r?.ok&&r.resultado)avisar(r.resultado.aplicado?`${r.resultado.id}: ${r.resultado.titulo}`:r.resultado.mensaje,'aviso');return;}
   if(d.docBajar){const x=S.v.docs?.find(k=>k.id===d.docBajar);if(x){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([documentoImprimible(S.v,x)],{type:'text/html'}));a.download=`${x.id}.html`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}return;}
+  if(d.docImprimir!==undefined){const fr=el.hoja.querySelector('iframe.previa-hoja');try{fr.contentWindow.focus();fr.contentWindow.print();}catch{avisar('No se pudo abrir la impresión. Descarga el archivo y ábrelo para imprimirlo.','aviso');}return;}
   if(d.doc){const x=S.v.docs?.find(k=>k.id===d.doc);if(x)abrirHoja(visorDocumento(S.v,x));return;}
+  if(d.cli){const [accion,caso,n]=d.cli.split(':');const r=await accionar(accion,{caso,entrega:Number(n)},'cliente',{mensaje:false});if(r?.ok)avisar('Gracias, ya lo registramos.','bien');return;}
+  if(d.destino)return hojaDestino(d.destino);
+  if(d.destinoOk){const r=await accionar('cambiar_destino',{caso:d.destinoOk,confirma:true},'cliente',{mensaje:false});if(r?.ok)avisar('Dirección de entrega confirmada.','bien');return;}
+  if(d.verHu){return escenaViva('wms')?.enfocar?.(d.verHu);}
   if(d.sistema)return accionar('sistema',{sistema:d.sistema,activo:d.valor==='true'},'sistema');
   if(d.repetir!==undefined){
     if(!S.ultimo)return avisar('Primero ejecuta alguna acción; luego podrás reenviarla.','aviso');

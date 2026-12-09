@@ -32,10 +32,16 @@ test('El recorrido de una venta se puede seguir: cotización, pedido, picking, g
   assert.ok(picking.rel.some(r=>r.startsWith('CAL-')),'El picking llega hasta el certificado de calidad del lote');
 });
 
-test('Los documentos llegan en la vista interna y no en la del cliente',()=>{
+test('La vista interna ve todos los documentos; el cliente solo los suyos y sin lotes',()=>{
   const w=entregado();
-  assert.ok(vista(w.s,'gerencia').docs.length>10);
-  assert.equal(vista(w.s,'cliente').docs,undefined);
+  const interna=vista(w.s,'gerencia').docs,cli=vista(w.s,'cliente').docs;
+  assert.ok(interna.length>10);
+  assert.ok(cli.length>=3&&cli.length<interna.length,'El cliente ve una parte');
+  const tipos=cli.map(d=>d.tipo);
+  assert.ok(tipos.includes('Cotización')&&tipos.includes('Guía de remisión')&&tipos.includes('Factura'));
+  assert.ok(!tipos.some(t=>/picking|Certificado|Orden de compra|Producción/i.test(t)),'No ve documentos internos');
+  const texto=JSON.stringify(cli);
+  assert.ok(!/LT-|LOT-/.test(texto),'Ningún documento del cliente muestra lotes');
 });
 
 test('Una compra recibida con diferencia y su factura quedan documentadas',()=>{
