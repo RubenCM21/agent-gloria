@@ -4,7 +4,7 @@ import * as V from './vistas.js';
 import {animar} from './mapa.js';
 import {montarEscenas,escenaViva} from './escenas.js';
 import {visorDocumento,documentoImprimible} from './documentos.js';
-import {relevantes,VERBOS,fichaDescuento} from './comun.js';
+import {relevantes,VERBOS,nombreCliente} from './comun.js';
 
 const $=s=>document.querySelector(s);
 const el={barra:$('#barra'),cab:$('#cabecera'),main:$('#contenido'),chat:$('#chat'),hoja:$('#hoja')};
@@ -191,7 +191,7 @@ function pintarChat(borrador){
   S.vistosChat=v.chat.filter(m=>m.rol==='agente').length;
   const lista=v.chat.length?v.chat.map((m,i)=>mensajeChat(m,i===v.chat.length-1&&!S.pendienteChat)).join(''):
     mensajeChat({rol:'agente',texto:'Hola, soy el asistente comercial. Dime qué leche necesitas, cuántas cajas y para qué día.',sugerencias:['¿Qué leches tienen y a qué precio?']},true);
-  el.chat.innerHTML=`<header><div><h2>Chat de La Alameda</h2><p>Agente comercial A1. La IA interpreta; las reglas calculan.</p></div><button class="cerrar" data-chat="cerrar" aria-label="Cerrar el chat">${icono('cerrar')}</button></header>
+  el.chat.innerHTML=`<header><div><h2>Chat de La Alameda</h2><p>Tu asesor comercial te atiende aquí.</p></div><button class="cerrar" data-chat="cerrar" aria-label="Cerrar el chat">${icono('cerrar')}</button></header>
     <ol class="mensajes" aria-live="polite">${lista}${S.pendienteChat?`<li class="msg cliente"><div class="burbuja">${esc(S.pendienteChat)}</div></li><li class="msg agente"><div class="burbuja escribiendo" aria-label="Escribiendo"><i></i><i></i><i></i></div></li>`:''}</ol>
     <form data-forma="chat"><label class="oculto" for="mensaje">Mensaje del cliente</label><textarea id="mensaje" name="mensaje" rows="2" maxlength="600" placeholder="Escribe como Marcela, de La Alameda">${esc(typeof borrador==='string'?borrador:previo||'')}</textarea>
       <button class="boton" ${S.pendienteChat?'disabled':''} aria-label="Enviar">${icono('enviar')}</button></form>`;
@@ -243,7 +243,7 @@ const cerrarHoja=()=>el.hoja.open&&el.hoja.close();
 function hojaDecision(id){
   const a=S.v.aprobaciones.find(x=>x.id===id);
   if(!a)return avisar('Esa decisión ya no está pendiente.','aviso');
-  if(a.tipo==='DESCUENTO'&&a.ficha)return hojaDescuento(a);
+  if(a.tipo==='DESCUENTO')return hojaDescuento(a);
   const facturas=a.tipo==='ABONO'?S.v.cxc.filter(f=>f.saldo>0):[];
   abrirHoja(`<form data-hoja="decision" data-id="${a.id}">${marco(a.titulo,`
     <p class="hoja-detalle">${esc(a.detalle)}</p>
@@ -256,17 +256,16 @@ function hojaDecision(id){
   el.hoja.querySelector('textarea').focus();
 }
 
-// Descuento de más de 5 %: una sola ficha y un solo campo. Autorizar con otro porcentaje es una contraoferta.
+// Descuento de más de 5 %: solo el porcentaje de la contraoferta y, si quieres, el motivo. El tope lo calcula y exige el sistema.
 function hojaDescuento(a){
   const c=S.v.casos.find(x=>x.id===a.caso),q=c?.cotizacion;
   if(!q)return avisar('Esa decisión ya no está pendiente.','aviso');
-  const ev=q.evaluacion,rechazo=Math.min(S.v.politicas.descuentoAgente,ev.maximoPermitido);
-  abrirHoja(`<form data-hoja="descuento" data-id="${a.id}" data-actual="${q.descuento}">${marco(`Descuento de ${q.descuento} % en ${q.id}`,`
-    ${fichaDescuento(S.v,ev,q)}
-    <label>Porcentaje que autorizas<input name="porcentaje" type="number" inputmode="decimal" step="0.01" min="0" max="${ev.maximoPermitido}" value="${q.descuento}" required></label>
-    <p class="nota">Un porcentaje distinto al pedido queda como contraoferta y el cliente debe aceptarla. El máximo permitido es ${ev.maximoPermitido} %.</p>
-    <label>Justificación (queda en la bitácora)<textarea name="motivo" rows="2" maxlength="300" placeholder="Por qué decides esto"></textarea></label>
-    ${rolOculto(a.rol)}`,`<button class="boton suave" name="decision" value="RECHAZAR">Rechazar y ofrecer ${rechazo} %</button><button class="boton" name="decision" value="AUTORIZAR">Autorizar</button>`)}</form>`);
+  const max=q.evaluacion?.maximoPermitido;
+  abrirHoja(`<form data-hoja="descuento" data-id="${a.id}" data-actual="${q.descuento}">${marco(`Contraoferta de descuento en ${q.id}`,`
+    <p class="hoja-detalle">${esc(nombreCliente(S.v,c.cliente))} pidió ${q.solicitado??q.descuento} % de descuento sobre ${soles(q.subtotal)}. Indica el porcentaje que ofreces.</p>
+    <label>Porcentaje que ofreces<input name="porcentaje" type="number" inputmode="decimal" step="0.01" min="0" ${max!=null?`max="${max}"`:''} value="${q.descuento}" required></label>
+    <label>Motivo (opcional)<textarea name="motivo" rows="2" maxlength="300" placeholder="Si quieres, explícalo"></textarea></label>
+    ${rolOculto(a.rol)}`,`<button class="boton">Enviar contraoferta</button>`)}</form>`);
   el.hoja.querySelector('input[name=porcentaje]').focus({preventScroll:true});
 }
 
@@ -332,7 +331,7 @@ async function enviarHoja(form,submitter){
     d=await accionar('cambiar_destino',{caso:form.dataset.caso,direccion:String(datos.get('direccion')||''),referencia:String(datos.get('referencia')||'')},'cliente');
   }else if(tipo==='descuento'){
     const p=Number(datos.get('porcentaje')),actual=Number(form.dataset.actual);
-    const decision=submitter?.value==='RECHAZAR'?'RECHAZAR':(Math.abs(p-actual)<1e-9?'APROBAR':'CONTRAOFERTA');
+    const decision=Math.abs(p-actual)<1e-9?'APROBAR':'CONTRAOFERTA';
     d=await accionar('decidir',{aprobacion:form.dataset.id,decision,motivo:String(datos.get('motivo')||''),porcentaje:p},datos.get('rol'));
   }else if(tipo==='decision'){
     d=await accionar('decidir',{aprobacion:form.dataset.id,decision:datos.get('decision'),motivo:String(datos.get('motivo')||''),factura:datos.get('factura')||undefined},datos.get('rol'));
@@ -497,5 +496,5 @@ window.addEventListener('hashchange',async()=>{
 if(ruta().nombre!=='cliente')S.ultimaInterna=location.hash||'#/';
 cargar().then(()=>{
   animar(S,()=>setTimeout(sondear,900));
-  if(window.matchMedia('(min-width: 1500px)').matches){S.chatAbierto=true;pintarChat();pintarCabecera();}
+  if(window.matchMedia(S.v?.soloCliente?'(min-width: 1180px)':'(min-width: 1500px)').matches){S.chatAbierto=true;pintarChat();pintarCabecera();}
 });

@@ -1,6 +1,6 @@
 // Un panel por agente: la información con la que trabaja, lo que hace solo y lo que espera de una persona.
 import {esc,soles,num,fecha,dplus,suma,icono,estado,tabla,barra,medidor,hora,sucesos} from './ui.js';
-import {fichaDescuento,corto,lineas,rol,f,chipAgente,nombreAgente,casoActual,relevantes,entradas,reglas,permisos,listaControles,unControl,barraAvance,listaExternos} from './comun.js';
+import {corto,lineas,rol,f,chipAgente,nombreAgente,casoActual,relevantes,entradas,reglas,permisos,listaControles,unControl,barraAvance,listaExternos} from './comun.js';
 import {estadoViaje} from './mapa.js';
 import {tabDocumentos,tabHistorial} from './documentos.js';
 
@@ -44,22 +44,25 @@ export function panelA0(v,ui){
 // ---------- A1 Comercial ----------
 export function panelA1(v,ui){
   const c=casoActual(v,ui.caso),q=c?.cotizacion,sol=c?.solicitud?.respuestas||[];
+  const nom=id=>v.clientes.find(x=>x.id===id)?.nombre||id;
+  const ventanaDe=(k,e)=>e.ventana||k.ventana||v.clientes.find(x=>x.id===k.cliente)?.ventana;
+  const reg=[...v.casos].filter(k=>!k.simulado).reverse();
   return `${q?sec(`${q.id} versión ${q.version}`,`${estado(q.estado)}
-      ${tabla([{t:'Producto'},{t:'Cajas',n:1},{t:'Lista',n:1},{t:'Precio neto',n:1},{t:'Margen',n:1},{t:'Mínimo',n:1},{t:'Subtotal',n:1}],
-        q.lineas.map(l=>[esc(corto(v,l.producto)),num(l.cajas),soles(l.precio),soles(l.neto),`${l.margen} %`,`${l.margenMin} %`,soles(l.subtotal)]))}
+      ${tabla([{t:'Producto'},{t:'Cajas',n:1},{t:'Precio neto',n:1},{t:'Subtotal',n:1}],
+        q.lineas.map(l=>[esc(corto(v,l.producto)),num(l.cajas),soles(l.neto),soles(l.subtotal)]))}
       <p class="totales">Subtotal ${soles(q.subtotal)} <span>IGV 18 % ${soles(q.igv)}</span> <strong>Total ${soles(q.total)}</strong></p>
-      <p class="nota">Descuento ${q.descuento} %${q.contraoferta?` (el cliente pidió ${q.solicitado} %)`:''}. Vigente hasta el ${fecha(q.vigencia)}.${q.aprobacion?` ${q.aprobacion.automatica?'Lo aplicó el ejecutivo':`Autorizado por ${esc(q.aprobacion.por)}: ${esc(q.aprobacion.motivo)}`}.`:q.estado==='EN_APROBACION'?' Espera la decisión de Jefatura Comercial.':''}</p>
-      ${q.evaluacion?`<details class="ficha-det"><summary>Cómo se evaluó el descuento</summary>${fichaDescuento(v,q.evaluacion,q)}</details>`:''}
-      ${!c.pedido&&c.estado==='ABIERTO'?`<div class="formas">
-        ${q.estado==='EN_APROBACION'?'':`<form data-forma="recotizar"><label>Descuento (%)<input name="descuento" type="number" inputmode="decimal" step="0.01" min="0" max="${q.evaluacion?.maximoPermitido??10}" value="${q.descuento}"></label><button class="boton suave">Aplicar</button><small>Máximo para este pedido: ${q.evaluacion?.maximoPermitido??10} %. Hasta ${v.politicas.descuentoAgente} % se aplica; más lo decide Jefatura.</small></form>`}
-        <form data-forma="cambiar_pago"><label>Forma de pago<select name="pago">${['CREDITO','CONTADO','ANTICIPO'].map(p=>`<option value="${p}" ${c.pago===p?'selected':''}>${{CREDITO:'Crédito',CONTADO:'Contado',ANTICIPO:'Anticipo 40 %'}[p]}</option>`).join('')}</select></label><button class="boton suave">Cambiar</button></form></div>`:''}`)
+      <p class="nota">Descuento ${q.descuento} %${q.contraoferta?` (el cliente pidió ${q.solicitado} %)`:''}. Vigente hasta el ${fecha(q.vigencia)}.${q.aprobacion?` ${q.aprobacion.automatica?'Lo aplicó el ejecutivo':`Contraoferta de Jefatura Comercial${q.aprobacion.motivo?`: ${esc(q.aprobacion.motivo)}`:''}`}.`:q.estado==='EN_APROBACION'?' Espera la contraoferta de Jefatura Comercial.':''}</p>
+      ${!c.pedido&&c.estado==='ABIERTO'&&q.estado!=='EN_APROBACION'?`<div class="formas"><form data-forma="recotizar"><label>Descuento (%)<input name="descuento" type="number" inputmode="decimal" step="0.01" min="0" max="${q.evaluacion?.maximoPermitido??10}" value="${q.descuento}"></label><button class="boton suave">Aplicar</button></form></div>`:''}`)
       :sec('Cotización','<p class="vacio">Sin cotizaciones. Escribe como cliente en el chat.</p>')}
+    ${sec('Registro de pedidos',tabla([{t:'Caso'},{t:'Cliente'},{t:'Documento'},{t:'Estado'},{t:'Total',n:1},{t:'Desc.',n:1},{t:'Pago'},{t:'Entregas y horario'}],
+      reg.map(k=>[esc(k.id),esc(nom(k.cliente)),esc(k.pedido?.id||k.cotizacion?.id||'—'),estado(k.estado),soles(k.pedido?.total??k.cotizacion?.total??0),k.cotizacion?`${k.cotizacion.descuento} %`:'—',esc({CREDITO:'Crédito',CONTADO:'Contado',ANTICIPO:'Anticipo 40 %'}[k.pago]||k.pago||'—'),
+        (k.entregas?.length?k.entregas.map(e=>{const w=ventanaDe(k,e);return `E${e.n} ${fecha(e.fecha)}${w?` ${w.desde}–${w.hasta}`:''}`;}).join('<br>'):'<small>Aún sin pedido</small>')]),{vacio:'Todavía no hay pedidos.'}),'Todo lo que pide cada cliente queda aquí, con su descuento, su forma de pago y el horario de cada entrega.')}
+    ${sec('Clientes',tabla([{t:'Cliente'},{t:'Estado'},{t:'Recibe de'},{t:'Línea',n:1},{t:'Plazo'},{t:'Dirección'},{t:'Historial'}],
+      v.clientes.map(x=>[`<strong>${esc(x.nombre)}</strong><br><small>${esc(x.segmento)} · ${esc(x.id)}</small>`,estado(x.estado),`${x.ventana.desde}–${x.ventana.hasta}`,soles(x.linea),`${x.exposicion?.plazo||x.plazo||30} días`,esc(x.direccion||'—'),
+        `${x.perfil.pedidos90} ${x.perfil.pedidos90===1?'pedido':'pedidos'} en 90 días · ${x.perfil.meses6} de 6 meses con compras<br><small>${x.perfil.vencidas?`${x.perfil.vencidas} vencidas`:x.perfil.puntualidad==null?'Sin pagos aún':`Puntualidad ${x.perfil.puntualidad} %`}</small>`])),'Las características de cada cliente, que el agente usa para atenderlo.')}
     ${sec('Solicitud de pedido al ERP',`${c?.solicitud?.controles?`<ul class="controles">${c.solicitud.controles.map(k=>`<li class="${k.ok?'bien':'mal'}">${icono(k.ok?'listo':'rechaza')}${esc(k.nombre)}</li>`).join('')}</ul>`:''}
-      ${tabla([{t:'Intento'},{t:'Respuesta'},{t:'Causa'},{t:'Responsable'},{t:'Plazo'}],sol.map(r=>[`${esc(r.objeto)} #${r.intento}`,estado(r.codigo==='ACEPTADA'?'CUMPLIDO':'PARCIAL',r.texto),esc(r.causa),esc(r.responsable||'—'),r.plazo?fecha(r.plazo):'—']),{vacio:'Todavía no se envió ninguna solicitud.'})}`,'Una solicitud con identificador estable y una de cinco respuestas, con causa, responsable y plazo.')}
-    ${sec('Clientes en el CRM',tabla([{t:'Cliente'},{t:'Estado'},{t:'Ventana de entrega'},{t:'Línea',n:1},{t:'Historial para descuentos'}],
-      v.clientes.map(x=>[`<strong>${esc(x.nombre)}</strong><br><small>${esc(x.segmento)} · ${esc(x.id)}</small>`,estado(x.estado),`${x.ventana.desde}–${x.ventana.hasta}`,soles(x.linea),
-        `${x.perfil.pedidos90} ${x.perfil.pedidos90===1?'pedido':'pedidos'} en 90 días · ${x.perfil.meses6} de 6 meses con compras<br><small>${x.perfil.vencidas?`${x.perfil.vencidas} vencidas`:x.perfil.puntualidad==null?'Sin pagos aún':`Puntualidad ${x.perfil.puntualidad} %`}</small>`])))}
-    ${c?.reclamos?.length?sec('Atenciones personales',tabla([{t:'ID'},{t:'Motivo'},{t:'Responsable'},{t:'Estado'},{t:'Respuesta'}],c.reclamos.map(r=>[r.id,esc(r.detalle),esc(r.responsable),estado(r.estado==='ATENDIDO'?'CUMPLIDO':'PENDIENTE',r.estado==='ATENDIDO'?'Atendido':'Abierto'),esc(r.respuesta||'—')])),'Reclamos, plazos especiales y anulaciones: los responde una persona, no el agente.'):''}`;
+      ${tabla([{t:'Intento'},{t:'Respuesta'},{t:'Causa'},{t:'Responsable'},{t:'Plazo'}],sol.map(r=>[`${esc(r.objeto)} #${r.intento}`,estado(r.codigo==='ACEPTADA'?'CUMPLIDO':'PARCIAL',r.texto),esc(r.causa),esc(r.responsable||'—'),r.plazo?fecha(r.plazo):'—']),{vacio:'Todavía no se envió ninguna solicitud.'})}`)}
+    ${c?.reclamos?.length?sec('Atenciones personales',tabla([{t:'ID'},{t:'Motivo'},{t:'Responsable'},{t:'Estado'},{t:'Respuesta'}],c.reclamos.map(r=>[r.id,esc(r.detalle),esc(r.responsable),estado(r.estado==='ATENDIDO'?'CUMPLIDO':'PENDIENTE',r.estado==='ATENDIDO'?'Atendido':'Abierto'),esc(r.respuesta||'—')])),'Reclamos y anulaciones: los responde una persona, no el agente.'):''}`;
 }
 
 // ---------- A2 Planeamiento y producción ----------
@@ -303,9 +306,12 @@ function panelContable(c){
 // ---------- A6 Finanzas operativas ----------
 export function panelA6(v){
   const concilia=v.conciliaciones.at(-1);
-  return `${sec('Controles de finanzas',listaControles(v,{agente:'A6',vacio:'Nada pendiente. Crédito dentro de la línea, facturas que coinciden y pagos dentro del límite se resuelven solos.'}),'C2 crédito excedido, C4 pago o abono fuera de regla y C6 pago sobre el límite delegado.')}
+  return `${sec('Controles de finanzas',listaControles(v,{agente:'A6',vacio:'Nada pendiente. Crédito dentro de la línea, facturas que coinciden y pagos dentro del límite se resuelven solos.'}),'C4 pago o abono fuera de regla y C6 pago sobre el límite delegado. El crédito excedido lo resuelve solo el abono previo del cliente.')}
     ${sec('Exposición de crédito',v.clientes.filter(c=>c.linea>0).map(c=>{const x=c.exposicion;return `<div class="credito"><h3>${esc(c.nombre)} <small>línea ${soles(x.linea)}, ${x.plazo} días</small></h3>
-      ${barra([{t:'Deuda abierta',v:x.deuda,c:'s2'},{t:'Pedidos sin facturar',v:x.comprometido,c:'s3'},{t:'Disponible',v:Math.max(0,x.disponible),c:'s1'}],{total:Math.max(x.linea,x.deuda+x.comprometido),unidad:'soles',titulo:`Crédito de ${c.nombre}`})}${x.disponible<0?`<p class="nota">La exposición supera la línea en ${soles(-x.disponible)}. Lo cubre el anticipo pendiente o la excepción aprobada por Créditos.</p>`:''}</div>`;}).join(''))}
+      ${barra([{t:'Deuda abierta',v:x.deuda,c:'s2'},{t:'Pedidos sin facturar',v:x.comprometido,c:'s3'},{t:'Disponible',v:Math.max(0,x.disponible),c:'s1'}],{total:Math.max(x.linea,x.deuda+x.comprometido),unidad:'soles',titulo:`Crédito de ${c.nombre}`})}${x.disponible<0?`<p class="nota">El pedido supera la línea en ${soles(-x.disponible)}. El cliente abona esa parte a su deuda antes de pedir, y solo queda pendiente el crédito.</p>`:''}</div>`;}).join(''))}
+    ${sec('Gasto de terceros',`${tabla([{t:'Registro'},{t:'Servicio'},{t:'Caso'},{t:'Cantidad',n:1},{t:'Tarifa',n:1},{t:'Total con IGV',n:1},{t:'Vence'},{t:'Estado'},{t:'Motivo'}],
+      (v.contingencias||[]).map(g=>[esc(g.id),esc(g.nombre),esc(g.caso||'—'),`${num(g.cantidad)} ${esc(g.unidad)}`,soles(g.precio),soles(g.total),fecha(g.vence),estado(g.estado==='PAGADA'?'CUMPLIDO':'PENDIENTE',g.estado==='PAGADA'?'Pagada':'Por pagar'),esc(g.motivo)]),{vacio:'Todavía no se contrató ningún tercero.'})}
+      <details class="asiento"><summary>Tarifario vigente</summary>${tabla([{t:'Servicio'},{t:'Unidad'},{t:'Precio sin IGV',n:1}],(v.tarifas||[]).map(x=>[esc(x.nombre),esc(x.unidad),soles(x.precio)]))}</details>`,'Camiones, choferes, horas extra, encargados y máquinas externas se contratan solos cuando faltan recursos propios; cada uno tiene su tarifa y Finanzas lo registra y lo paga a los 7 días.')}
     ${sec('Cuentas por cobrar',`${tabla([{t:'Documento'},{t:'Caso'},{t:'Emitida'},{t:'Vence'},{t:'Total',n:1},{t:'Cobrado',n:1},{t:'Saldo',n:1},{t:'Estado'}],
       v.cxc.map(x=>[`${esc(x.id)}${x.anticipo?' <small>anticipo</small>':''}`,x.caso||'Saldo anterior',fecha(x.emitida),f(v,x.vence),soles(x.total),soles(x.cobrado),soles(x.saldo),estado(x.estado)]))}
       ${v.cxc.filter(x=>x.asiento).map(x=>`<details class="asiento"><summary>Efecto contable de ${esc(x.id)}</summary>${tabla([{t:'Cuenta'},{t:'Importe',n:1}],x.asiento.map(([k,m])=>[esc(k),soles(m)]))}</details>`).join('')}`,'La factura sale sola cuando llega la prueba de entrega firmada, por lo que se recibió.')}

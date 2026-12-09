@@ -112,7 +112,7 @@ test('Vista interna: trae las máquinas, los lotes con su ubicación, la flota y
   const viaje=v.viajes[0];
   assert.ok(viaje.rastreo.punto&&viaje.sensores.gps&&viaje.vehiculo.placa&&viaje.lineas.every(l=>l.lote));
   assert.ok(v.mapa.planta&&v.mapa.rutas['CLI-LA-001'].length>=2,'Hay más de una opción de ruta por cliente');
-  assert.equal(v.controles.length,6);
+  assert.equal(v.controles.length,5,'C2 (crédito excedido) ya no es un control: lo resuelve el abono previo');
 });
 
 test('Compra sobre el límite delegado: no sale sola, la autoriza Gerencia (control EXCESO)',()=>{

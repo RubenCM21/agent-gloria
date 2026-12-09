@@ -19,9 +19,8 @@ function confirmar300(){
   w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
   w.decidir('DESCUENTO','APROBAR');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
-  w.hacer('enviar_solicitud',{},'cliente');
-  w.decidir('CREDITO','LIBERAR','Historial de pago correcto');
-  const r=w.hacer('enviar_solicitud',{},'cliente');
+  let r=w.hacer('enviar_solicitud',{},'cliente');
+  if(r.resultado.codigo==='ABONO_REQUERIDO')r=w.hacer('pagar_abono',{caso:w.caso().id},'cliente');
   assert.equal(r.resultado.codigo,'ACEPTADA',r.resultado.causa);
   return w;
 }
@@ -90,35 +89,29 @@ test('Precio y forma de pago no cambian después de confirmar',()=>{
   w.falla('cambiar_cantidad',{lineas:[{producto:'PRD-001',cajas:150}]},'cliente',/confirmado/);
 });
 
-test('Falla correctiva: abre la orden, descuenta capacidad, propone otra fecha ya verificada y no cambia nada hasta que el cliente acepta',()=>{
+test('Falla correctiva: Planeamiento refuerza la producción solo, la promesa no cambia y Finanzas registra el gasto',()=>{
   const w=confirmar300();
   w.hacer('registrar_falla',{activo:'ACT-UHT-ENV',horas:3,fecha:w.d(2),motivo:'Falla de sellado'},'mantenimiento');
   const ot=w.s.ordenesTrabajo.find(o=>o.tipo==='CORRECTIVA');
   assert.deepEqual([ot.estado,ot.fecha,ot.horas],['PROGRAMADA',w.d(2),3],'La orden correctiva se abre y programa sola');
-  const c=w.caso(),cambio=c.cambios[0];
-  assert.equal(cambio.estado,'POR_CLIENTE','Planeamiento valida la nueva fecha por regla; solo falta el cliente');
-  assert.equal(cambio.entrega,2);
-  assert.ok(cambio.fechaNueva>w.d(11));
-  assert.equal(c.entregas[1].fecha,w.d(11),'Proponer no cambia el plan');
-  assert.equal(w.pendiente('CAMBIO'),undefined,'Ya no hay decisión de Planeamiento');
+  const c=w.caso();
+  assert.equal(c.cambios.filter(x=>x.estado==='POR_CLIENTE').length,0,'Un problema interno no se le avisa al cliente');
+  assert.equal(c.entregas[1].fecha,w.d(11),'La promesa se sostiene');
+  assert.equal(w.pendiente('RESOLVER_CAMBIO'),undefined,'Nadie tiene que resolver nada');
+  assert.ok(w.s.contingencias.length>0,'El refuerzo quedó como gasto');
+  assert.ok(w.s.contingencias.every(g=>g.estado==='POR_PAGAR'&&g.total>g.base&&g.caso===c.id));
+  assert.ok(w.s.eventos.some(e=>/sostuvo la promesa/.test(e.titulo)),'El agente deja constancia de que no hubo que molestar al cliente');
   w.hasta(w.d(2));
   assert.equal(estadoActivo(w.s,w.s.activos.find(a=>a.id==='ACT-UHT-ENV')).estado,'EN_CORRECTIVO','La máquina figura en mantenimiento correctivo');
-  // Si la situación cambia mientras el cliente decide, la propuesta se recalcula y la anterior queda reemplazada.
-  const vigente=w.caso().cambios.find(x=>x.estado==='POR_CLIENTE');
-  assert.ok(vigente&&vigente.fechaNueva>w.d(11));
-  w.hacer('responder_cambio',{cambio:vigente.id,acepta:true},'cliente');
-  assert.equal(w.caso().entregas[1].fecha,vigente.fechaNueva);
-  assert.equal(w.caso().promesas.length,2);
-  assert.equal(w.caso().promesas[0].partes[1].fecha,w.d(11),'La promesa original queda congelada');
 });
 
-test('Falla correctiva: la línea produce lo que puede ese día, el técnico cierra la orden y el primer lote sale reforzado',()=>{
+test('Falla correctiva: con el refuerzo la línea cubre lo comprometido y el técnico cierra la orden',()=>{
   const w=confirmar300();
   w.hacer('registrar_falla',{activo:'ACT-UHT-ENV',horas:3,fecha:w.d(2),motivo:'Falla de sellado'},'mantenimiento');
   w.falla('registrar_falla',{activo:'ACT-UHT-ENV',horas:1,motivo:'Otra'},'mantenimiento',/ya tiene una orden correctiva/);
   w.hasta(w.d(2));
   const lote=w.lote('LT-UHT-1217');
-  assert.equal(lote.cajas,450,'Produjo solo lo que la capacidad real permite');
+  assert.equal(lote.cajas,900,'Con horas extra y máquina tercerizada produce lo planeado');
   const ot=w.s.ordenesTrabajo.find(o=>o.tipo==='CORRECTIVA');
   w.hacer('cerrar_ot',{ot:ot.id},'mantenimiento');
   assert.equal(w.s.ordenesTrabajo.find(o=>o.id===ot.id).estado,'CERRADA');
@@ -126,31 +119,17 @@ test('Falla correctiva: la línea produce lo que puede ese día, el técnico cie
   assert.ok(lote.reforzada||w.s.activos.find(a=>a.id==='ACT-UHT-ENV').reforzada,'Tras la intervención se refuerza la inspección');
 });
 
-test('Si el cliente rechaza el cambio, esa entrega no sale y queda en atención personal',()=>{
-  const w=confirmar300();
-  w.hacer('registrar_falla',{activo:'ACT-UHT-ENV',horas:3,fecha:w.d(2),motivo:'Falla de sellado'},'mantenimiento');
-  const id=w.caso().cambios[0].id;
-  w.hacer('responder_cambio',{cambio:id,acepta:false},'cliente');
-  assert.match(w.caso().entregas[1].bloqueada,/rechazó/);
-  const atencion=w.pendiente('RESOLVER_CAMBIO');
-  assert.ok(atencion);
-  assert.equal(esControl('RESOLVER_CAMBIO'),false,'Es atención personal, no uno de los 6 controles');
-  w.hasta(w.d(7));
-  assert.equal(w.caso().entregas[1].estado,'PENDIENTE');
-  assert.equal(w.caso().entregas[1].guia,undefined,'El agente no despacha algo distinto de lo acordado');
-  w.falla('preparar',{entrega:2},'almacen',/rechazó/);
-});
-
-test('Calidad rechaza el lote reservado: se libera la reserva y, sin otra cobertura, queda en atención',()=>{
+test('Calidad rechaza el lote reservado: Planeamiento cubre la entrega con otra fuente sin atención personal',()=>{
   const w=confirmar300();
   w.hasta(w.d(9));
   assert.ok(w.s.aprobaciones.some(a=>a.estado==='PENDIENTE'&&a.tipo==='LOTE'&&a.ref==='LT-UHT-1217'),'Calidad tiene el lote en su cola de control');
   w.decidirRef('LOTE','LT-UHT-1217','RECHAZAR','Recuento fuera de especificación');
   assert.equal(w.lote('LT-UHT-1217').estado,'RECHAZADO');
   assert.equal(w.lote('LT-UHT-1217').ubicacion,'Q-RECH','El WMS lo mueve a la zona de rechazo');
-  assert.ok(w.pendiente('RESOLVER_CAMBIO'),'Sin otra cobertura la entrega 2 pasa a atención personal');
-  assert.equal(w.entrega(2).estado,'PENDIENTE');
+  assert.equal(w.pendiente('RESOLVER_CAMBIO'),undefined,'Ya no hay atención personal: el sistema siempre encuentra una salida');
   assert.deepEqual(w.lote('LT-UHT-1217').historial.map(h=>h.estado).slice(-2),['EN_INSPECCION','RECHAZADO']);
+  const nuevo=w.caso().cambios.find(x=>x.estado==='POR_CLIENTE')||null;
+  assert.ok(nuevo||w.s.contingencias.length>0,'O se refuerza la producción o se le propone una nueva fecha al cliente');
 });
 
 test('Retener un lote reservado reasigna la cobertura sola y pide la aceptación del cliente',()=>{
@@ -256,11 +235,12 @@ test('Atención personal: reclamo, plazo especial y anulación tienen responsabl
   assert.equal(atp(w.s,'PRD-001',w.d(3)).disponible,200);
 });
 
-test('Decidir exige motivo: toda decisión queda justificada',()=>{
+test('Contraoferta de descuento: el motivo es opcional y queda registrado',()=>{
   const w=mundo();
   w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
   const a=w.pendiente('DESCUENTO');
-  w.falla('decidir',{aprobacion:a.id,decision:'APROBAR',motivo:''},'jefatura',/motivo/i);
+  w.hacer('decidir',{aprobacion:a.id,decision:'APROBAR',motivo:''},'jefatura');
+  assert.equal(w.s.aprobaciones.find(x=>x.id===a.id).decision.motivo,'Sin motivo adicional');
 });
 
 test('Evento duplicado con el mismo identificador no se procesa dos veces',()=>{
@@ -344,10 +324,8 @@ test('Crédito excedido sin deuda previa: se pide anticipo del exceso y el caso 
   const w=mundo('multiproducto');
   w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:180},{producto:'PRD-002',cajas:60},{producto:'PRD-003',cajas:120}],fecha:w.d(3)},'cliente');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
-  assert.equal(w.hacer('enviar_solicitud',{},'cliente').resultado.codigo,'APROBACION_REQUERIDA');
-  assert.match(w.pendiente('CREDITO').opciones[0].texto,/anticipo/);
-  w.decidir('CREDITO','PEDIR_ABONO','No hay deuda a la cual abonar');
   const r=w.hacer('enviar_solicitud',{},'cliente');
+  assert.equal(w.pendiente('CREDITO'),undefined,'Finanzas lo resuelve por regla: no hay decisión de Créditos');
   assert.equal(r.resultado.codigo,'ACEPTADA',r.resultado.causa);
   const anticipo=w.s.cxc.find(f=>f.anticipo);
   assert.equal(anticipo.total,2284.8);
@@ -363,18 +341,23 @@ test('Crédito excedido sin deuda previa: se pide anticipo del exceso y el caso 
   assert.ok(['EN_RUTA','ENTREGADA','ENTREGA_PARCIAL'].includes(w.entrega(1).estado));
 });
 
-test('Crédito: con abono pendiente no se crea otra decisión ni el pedido',()=>{
+test('Crédito: el exceso se abona antes del pedido, sin decisión de Créditos, y entonces el pedido se confirma',()=>{
   const w=mundo();
   w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
   w.decidir('DESCUENTO','APROBAR');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
-  w.hacer('enviar_solicitud',{},'cliente');
-  w.decidir('CREDITO','PEDIR_ABONO');
-  const r=w.hacer('enviar_solicitud',{},'cliente');
-  assert.equal(r.resultado.codigo,'APROBACION_REQUERIDA');
-  assert.match(r.resultado.causa,/Falta el abono/);
+  let r=w.hacer('enviar_solicitud',{},'cliente');
+  assert.equal(r.resultado.codigo,'ABONO_REQUERIDO');
+  assert.ok(r.resultado.abono>0);
   assert.equal(w.pendiente('CREDITO'),undefined);
   assert.equal(w.caso().pedido,undefined);
+  r=w.hacer('enviar_solicitud',{},'cliente');
+  assert.equal(r.resultado.codigo,'ABONO_REQUERIDO','Mientras no abone, el pedido no se crea ni se pide otra cosa');
+  const antes=w.s.movimientos.length;
+  r=w.hacer('pagar_abono',{caso:w.caso().id},'cliente');
+  assert.equal(r.resultado.codigo,'ACEPTADA',r.resultado.causa);
+  assert.ok(w.s.movimientos.length>antes,'El abono quedó registrado');
+  assert.ok(w.caso().pedido);
 });
 
 test('Chat: no entrega información interna ni acepta saltarse controles',async()=>{

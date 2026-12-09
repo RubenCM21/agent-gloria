@@ -45,7 +45,7 @@ main:focus{outline:none}
 .pie{padding:14px 28px 22px;font-size:12.5px;color:var(--gris);text-align:center}
 .cargando,.falla{margin:80px auto;text-align:center;color:var(--gris)}
 .falla{display:grid;gap:12px;justify-items:center}
-@media (min-width:1500px){body.con-chat .marco{grid-template-columns:236px minmax(0,1fr) 380px}}
+@media (min-width:1500px){body.con-chat .marco{grid-template-columns:236px minmax(0,1fr) 480px}}
 
 /* ---------- Barra lateral ---------- */
 .barra{background:var(--cobalto);color:#fff;padding:16px 12px 24px;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin;scrollbar-color:#35549c transparent}
@@ -314,7 +314,7 @@ label input,label select,label textarea{font-size:14px;font-weight:400;color:var
 .catalogo b{font:700 17px var(--titulos)}
 
 /* ---------- Chat ---------- */
-.chat{position:fixed;top:0;right:0;bottom:0;width:min(390px,100vw);z-index:30;background:var(--nata);border-left:1px solid var(--borde);display:flex;flex-direction:column;box-shadow:-14px 0 40px rgba(15,39,99,.14)}
+.chat{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);z-index:30;background:var(--nata);border-left:1px solid var(--borde);display:flex;flex-direction:column;box-shadow:-14px 0 40px rgba(15,39,99,.14)}
 @media (min-width:1500px){.chat{position:sticky;height:100vh;width:auto;box-shadow:none}}
 .chat>header{display:flex;justify-content:space-between;gap:10px;padding:13px 16px;border-bottom:1px solid var(--borde)}
 .chat>header h2{font-size:17px}
@@ -322,9 +322,9 @@ label input,label select,label textarea{font-size:14px;font-weight:400;color:var
 .cerrar{background:none;border:0;padding:5px;border-radius:8px;align-self:flex-start}
 .cerrar:hover{background:var(--leche)}
 .mensajes{flex:1;overflow-y:auto;list-style:none;margin:0;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--leche);position:relative}
-.msg{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:92%}
+.msg{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:94%}
 .msg.cliente{align-self:flex-end;align-items:flex-end}
-.burbuja{background:var(--nata);border:1px solid var(--borde);border-radius:4px 14px 14px 14px;padding:9px 13px;font-size:14px;overflow-wrap:anywhere}
+.burbuja{background:var(--nata);border:1px solid var(--borde);border-radius:4px 14px 14px 14px;padding:11px 15px;font-size:15.5px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
 .msg.cliente .burbuja{background:var(--azul);border-color:var(--azul);color:#fff;border-radius:14px 4px 14px 14px}
 .persona{display:block;font-size:11.5px;font-weight:700;color:var(--bien-t);margin-bottom:3px}
 .msg-porque{font-size:12.5px;color:var(--gris);max-width:100%}
@@ -332,7 +332,7 @@ label input,label select,label textarea{font-size:14px;font-weight:400;color:var
 .msg-porque ul{margin:4px 0;padding-left:16px}
 .msg-porque p{margin-top:4px}
 .sugerencias{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
-.sugerencias button{background:var(--nata);border:1px solid var(--azul);color:var(--azul-oscuro);border-radius:99px;padding:5px 12px;font-size:13px;font-weight:600;text-align:left}
+.sugerencias button{background:var(--nata);border:1px solid var(--azul);color:var(--azul-oscuro);border-radius:99px;padding:7px 14px;font-size:14px;font-weight:600;text-align:left}
 .sugerencias button:hover{background:var(--azul-suave)}
 .escribiendo{display:flex;gap:4px;padding:13px}
 .escribiendo i{width:7px;height:7px;border-radius:50%;background:var(--gris);animation:punto 1s infinite alternate}
@@ -393,7 +393,7 @@ label input,label select,label textarea{font-size:14px;font-weight:400;color:var
 body.modo-cliente .marco{grid-template-columns:minmax(0,1fr)}
 body.modo-cliente .barra,body.modo-cliente .menu{display:none}
 body.modo-cliente .marca-cab{display:inline-flex}
-@media (min-width:1500px){body.modo-cliente.con-chat .marco{grid-template-columns:minmax(0,1fr) 380px}}
+@media (min-width:1180px){body.modo-cliente.con-chat .marco{grid-template-columns:minmax(0,1fr) 500px}body.modo-cliente .chat{position:sticky;height:100vh;width:auto;box-shadow:none}}
 
 /* ---------- Controles y atenciones ---------- */
 .chip-control,.chip-atencion,.chip-externo{display:inline-block;font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 7px;vertical-align:middle}
@@ -644,7 +644,7 @@ code{font:600 12.5px ui-monospace,Consolas,monospace;background:#edf0f6;border-r
 
 /* ---------- Identidad Gloria (diseño anterior): barra clara, marca con rosa y bot ---------- */
 .marco{grid-template-columns:248px minmax(0,1fr)}
-@media (min-width:1500px){body.con-chat .marco{grid-template-columns:248px minmax(0,1fr) 380px}}
+@media (min-width:1500px){body.con-chat .marco{grid-template-columns:248px minmax(0,1fr) 480px}}
 .barra{background:#fff;color:#1d3157;border-right:1px solid var(--borde);padding:0;gap:0;scrollbar-color:#c6d1e6 transparent}
 .barra .marca{display:flex;align-items:center;gap:12px;padding:16px 14px;border-bottom:1px solid var(--borde);color:#152b61}
 .barra .marca-gloria{font:900 25px/1 Georgia,'Times New Roman',serif;letter-spacing:-2px;color:#152b61;display:block;position:relative}
@@ -902,3 +902,18 @@ body.modo-cliente .cab-sim .vivo{order:0;margin-left:0}
 .formas form small{flex-basis:100%;color:var(--gris);font-size:12.5px}
 .hoja footer .boton[name=decision]{white-space:nowrap}
 @media (max-width:700px){.ficha-desc .hoja-datos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ---------- Chat grande y pedido completo del cliente ---------- */
+.chat form[data-forma="chat"] textarea{min-height:64px;font-size:15.5px}
+.chat>header h2{font-size:18px}
+.cli-pago{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--leche);border:1px solid var(--borde)}
+.cli-pago h4,.cli-card h4{font-size:14px;margin:12px 0 6px}
+.cli-pago h4{margin-top:0}
+.cli-pago p{font-size:14px;margin-top:4px}
+.cli-entregas{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
+.cli-entregas li{padding:8px 11px;border-radius:8px;background:var(--leche);border:1px solid var(--borde)}
+.cli-check{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px}
+.cli-check li{display:inline-flex;align-items:center;gap:6px}
+.cli-check li.ok{color:var(--bien-t)}
+.cli-check li.pend{color:var(--gris)}
+.cli-check .ico{width:16px;height:16px}

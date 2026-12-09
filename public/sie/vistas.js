@@ -231,33 +231,56 @@ function tarjetaEntrega(v,c,e){
   }
   const inc=e.incidentes.length?`<ul class="cli-incidentes">${e.incidentes.map(i=>`<li>${icono('alerta')}<span>A las ${esc(i.hora)} hubo ${esc(i.motivo)}. Tomamos otra ruta${i.eta?` y la nueva hora estimada es <strong>${esc(i.eta)}</strong>`:''}.</span></li>`).join('')}</ul>`:'';
   const tr=e.transporte&&!s.documentos?`<p class="seg-detalle cli-transporte">${icono('camion')}<span>${esc(e.transporte.vehiculo)} · placa ${esc(e.transporte.placa)} · conductor ${esc(e.transporte.conductor)}${e.guia?` · guía <button type="button" class="enlace-doc" data-doc="${esc(e.guia)}">${esc(e.guia)}</button>`:''}</span></p>`:'';
-  return `<article class="entrega-cliente ${e.detenida?'detenida':''}"><header><h3>Entrega ${e.n}: ${num(cajas)} cajas el ${fecha(e.fecha)}</h3>${e.detenida?estado('PENDIENTE','Detenida, en revisión'):estado(e.estado==='PENDIENTE'?'PENDIENTE':e.estado,s.estado)}</header>
+  return `<article class="entrega-cliente ${e.detenida?'detenida':''}"><header><h3>Entrega ${e.n}: ${num(cajas)} cajas el ${fecha(e.fecha)}${e.ventana?`, recepción de ${esc(e.ventana.desde)} a ${esc(e.ventana.hasta)}`:''}</h3>${e.detenida?estado('PENDIENTE','Detenida, en revisión'):estado(e.estado==='PENDIENTE'?'PENDIENTE':e.estado,s.estado)}</header>
     <p class="nota">${esc(lineas(v,e.lineas))}${e.recibidas!=null?` · recibidas ${num(e.recibidas)}`:''}</p>${cuerpo}${tr}${inc}</article>`;
 }
 
-// Lo que el cliente debe responder o confirmar, arriba y a la vista.
+// Lo que el cliente debe responder, arriba y a la vista. Todo se responde con un botón o escribiendo en el chat.
 function porResponder(v,c){
   const L=[];
   for(const p of c.pendientes){
-    const botones=p.tipo==='FECHA'?`<button class="boton" data-decir="Acepto la nueva fecha">Acepto la nueva fecha</button> <button class="boton suave" data-decir="No acepto">No acepto</button>`
-      :`<button class="boton" data-cli="confirmar_ventana:${esc(c.id)}:${p.entrega}">Sí, puedo recibirla</button> <button class="boton suave" data-decir="Prefiero hablar con una persona sobre la entrega ${p.entrega}">Prefiero hablar con una persona</button>`;
-    L.push({titulo:p.titulo,detalle:p.detalle,botones});
+    if(p.tipo!=='INCIDENTE')continue;
+    const esp=p.propuesta.tipo==='ESPERAR',anu=p.propuesta.tipo==='ANULAR';
+    L.push({titulo:p.titulo,detalle:`${p.detalle?p.detalle+' ':''}${p.propuesta.titulo}.${p.propuesta.detalle?' '+p.propuesta.detalle:''}`,
+      botones:`<button class="boton" data-decir="${esp?'Acepto esperar':anu?'Sí, cancela la entrega':'Acepto'}">${esp?'Acepto esperar':anu?'Sí, cancelar':'Acepto'}</button> <button class="boton suave" data-decir="No, prefiero otra opción">Prefiero otra opción</button>`});
   }
-  if(!c.pedido&&c.aceptacion&&c.estado==='ABIERTO')L.push({titulo:'Confirma tu pedido',detalle:`Elegiste la alternativa ${c.aceptacion}. Revisa el resumen, el lugar de entrega y la forma de pago; al confirmar, empezamos a prepararlo.`,botones:`<button class="boton" data-decir="Confirmo el pedido">Confirmar el pedido</button>`});
-  if(c.credito?.abonoMinimo&&!c.pedido)L.push({titulo:'Abono para usar tu crédito',detalle:`Tu deuda pendiente excede la línea. Con un abono de al menos ${soles(c.credito.abonoMinimo)} tu pedido sigue a crédito; si prefieres, pagas el pedido completo.`,botones:`<button class="boton" data-decir="Confirmo el pedido">Ya abono, confirmo</button>`});
-  if(c.credito?.anticipo&&!c.pedido)L.push({titulo:'Anticipo para atender tu pedido',detalle:`Necesitamos un anticipo de ${soles(c.credito.anticipo)}. Lo preparamos apenas lo recibamos.`,botones:`<button class="boton" data-decir="Confirmo el pedido">Confirmo el pedido</button>`});
+  for(const x of c.cambios||[])L.push({titulo:`Nueva fecha para la entrega ${x.entrega}`,detalle:`Proponemos pasarla del ${fecha(x.fechaActual)} al ${fecha(x.fechaNueva)}.`,
+    botones:`<button class="boton" data-decir="Acepto la nueva fecha">Acepto</button> <button class="boton suave" data-decir="No acepto">No me sirve</button>`});
   return L;
+}
+const PAGO_NOMBRE={CREDITO:'A crédito',CONTADO:'Al contado',ANTICIPO:'Con anticipo del 40 %'};
+function cuadroPago(c){
+  const p=c.pagoCliente;if(!p)return '';
+  let l=[];
+  if(p.forma==='CREDITO'){
+    if(c.pedido){
+      if(p.abonosPagados)l.push(`Antes del pedido abonaste ${soles(p.abonosPagados)} a tu deuda.`);
+      if(c.credito?.anticipo)l.push(`Anticipo de ${soles(c.credito.anticipo)} antes de preparar la entrega.`);
+      l.push(`Pendiente de pago: <strong>${soles(p.porPagar||p.total)}</strong>. Lo pagas después de la entrega, dentro de ${p.plazoDias} días${p.vencimiento?` (hasta el ${fecha(p.vencimiento)})`:''}, en abonos o de una sola vez.`);
+    }else{
+      l.push(`Tu línea disponible es ${soles(p.disponible)}.`);
+      if(p.abonoPrevio)l.push(`El pedido pasa tu línea: antes abonas <strong>${soles(p.abonoPrevio)}</strong> a tu deuda y solo queda pendiente el crédito del pedido.`);
+      else if(p.anticipo)l.push(`El pedido pasa tu línea y no tienes deuda a la que abonar: <strong>${soles(p.anticipo)}</strong> se cobran como anticipo.`);
+      l.push(`El crédito se paga después de la entrega, dentro de ${p.plazoDias} días, en abonos o de una sola vez.`);
+    }
+  }else if(p.forma==='CONTADO')l.push('Pagas el total contra la entrega.');
+  else l.push('Pagas 40 % de anticipo antes de preparar y el saldo contra la entrega.');
+  return `<div class="cli-pago"><h4>Forma de pago: ${esc(PAGO_NOMBRE[p.forma]||p.forma)}</h4>${l.map(x=>`<p>${x}</p>`).join('')}</div>`;
 }
 function cuadroPedido(v,c){
   const q=c.cotizacion;if(!q)return '';
-  return `<div class="cli-card"><h3>Tu pedido</h3>${tabla([{t:'Producto'},{t:'Cajas',n:1},{t:'Precio por caja',n:1},{t:'Subtotal',n:1}],q.lineas.map(l=>[esc(corto(v,l.producto)),num(l.cajas),soles(l.neto),soles(l.subtotal)]))}
+  const ent=c.pedido?c.entregas:((c.opciones||[]).find(o=>o.id===c.aceptacion)?.entregas||[]).map((e,i)=>({n:i+1,fecha:e.fecha,lineas:e.lineas,ventana:c.ventanaHabitual}));
+  return `<div class="cli-card"><h3>${c.pedido?'Tu pedido':'Tu cotización'}</h3>${tabla([{t:'Producto'},{t:'Cajas',n:1},{t:'Precio por caja',n:1},{t:'Subtotal',n:1}],q.lineas.map(l=>[esc(corto(v,l.producto)),num(l.cajas),soles(l.neto),soles(l.subtotal)]))}
     <dl class="cli-totales"><div><dt>Subtotal</dt><dd>${soles(q.subtotal)}</dd></div><div><dt>IGV 18 %</dt><dd>${soles(q.igv)}</dd></div><div class="total"><dt>Total</dt><dd>${soles(c.pedido?.total??q.total)}</dd></div></dl>
-    <p class="nota">${q.descuento?`Incluye un descuento de ${q.descuento} %. `:''}Forma de pago: ${esc(PAGO_CLIENTE[c.pago]||c.pago)}.</p></div>`;
+    <p class="nota">${q.descuento?`Descuento aplicado: <strong>${q.descuento} %</strong>${q.estado==='EN_APROBACION'?' (lo estamos validando)':''}.`:'Sin descuento.'}</p>
+    ${ent.length?`<h4>Entregas y horario de recepción</h4><ul class="cli-entregas">${ent.map(e=>`<li><strong>Entrega ${e.n}</strong>: ${esc(lineas(v,e.lineas))}, el ${fecha(e.fecha)}${e.ventana?`, de ${esc(e.ventana.desde)} a ${esc(e.ventana.hasta)}`:''}</li>`).join('')}</ul>`:''}
+    ${cuadroPago(c)}
+    ${c.confirmado?`<h4>Por confirmar</h4><ul class="cli-check">${[['aceptacion','Entrega elegida'],['ventana','Horario de recepción'],['pago','Forma de pago'],['precio','Precio y descuento']].map(([k,n])=>`<li class="${c.confirmado[k]?'ok':'pend'}"><span>${c.confirmado[k]?icono('listo'):icono('pendiente')}</span>${n}</li>`).join('')}</ul><p class="nota">Lo confirmas conversando en el chat; el pedido se registra cuando todo esté confirmado.</p>`:''}</div>`;
 }
 function cuadroDestino(c){
   const d=c.destino;
   return `<div class="cli-card"><h3>Lugar de entrega</h3><p class="cli-dir">${icono('camion')}<span><strong>${esc(d.direccion)}</strong>${d.referencia?`<small>${esc(d.referencia)}</small>`:''}</span></p>
-    <p class="nota">Recibes entre las ${esc(d.ventana.desde)} y las ${esc(d.ventana.hasta)}. ${d.cambiada?'Cambiaste la dirección y el transporte ya la tiene.':d.confirmada?'Dirección confirmada.':'Confirma que es correcta o cámbiala.'}</p>
+    <p class="nota">Horario habitual de recepción: de ${esc(c.ventanaHabitual.desde)} a ${esc(c.ventanaHabitual.hasta)}. ${d.cambiada?'Cambiaste la dirección y el transporte ya la tiene.':d.confirmada?'Dirección confirmada.':'Confirma que es correcta o cámbiala.'}</p>
     ${d.editable?`<div class="acciones">${d.confirmada?'':`<button class="boton" data-destino-ok="${esc(c.id)}">Es correcta</button>`}<button class="boton suave" data-destino="${esc(c.id)}">Cambiar dirección</button></div>`:''}</div>`;
 }
 function lineaTiempo(c){
@@ -275,19 +298,15 @@ function documentosPedido(v,c){
 export function portalCliente(v){
   const casos=[...v.casos].reverse();
   const todas=casos.flatMap(c=>c.estado==='ABIERTO'?porResponder(v,c).map(p=>({...p,caso:c.id})):[]);
-  const avisos=(v.chat||[]).filter(m=>m.aviso).slice(-5).reverse();
-  return `<header class="cli-cab"><span class="agente-codigo">${icono('cliente')}</span><div><h1>${esc(v.cliente.nombre)}</h1><p>Aquí sigues tus pedidos de principio a fin, ves los avisos de la operación y confirmas lo que te pedimos. Entregas en ${esc(v.cliente.direccion)}, de ${esc(v.cliente.ventana.desde)} a ${esc(v.cliente.ventana.hasta)}.</p></div></header>
+  return `<header class="cli-cab"><span class="agente-codigo">${icono('cliente')}</span><div><h1>${esc(v.cliente.nombre)}</h1><p>Sigue tu pedido desde que lo confirmas hasta que lo pagas. Si algo lo atrasa, aquí te avisamos y tú decides. Recibes en ${esc(v.cliente.direccion)}, de ${esc(v.cliente.ventana.desde)} a ${esc(v.cliente.ventana.hasta)}.</p></div></header>
     ${todas.length?`<section class="cli-responder" aria-live="polite"><h2>${icono('alerta')}Necesitamos tu respuesta <small>${todas.length}</small></h2>
       <ul>${todas.map(p=>`<li><div><strong>${esc(p.titulo)}</strong><p>${esc(p.detalle)}</p></div><div class="acciones">${p.botones}</div></li>`).join('')}</ul></section>`:''}
     ${casos.length?casos.map(c=>{const paso=pasoCliente(c);return `<section class="pedido-cliente"><header class="ped-cab"><h2>${c.pedido?`Pedido ${esc(c.pedido.id)}`:`Cotización ${esc(c.cotizacion?.id||c.id)}`}</h2>${estado(c.estado)}<span class="ped-total">${soles(c.pedido?.total??c.cotizacion?.total)} con IGV</span></header>
       ${paso>=0?`<ol class="pasos-cliente">${PASOS_CLIENTE.map((p,i)=>`<li class="${i<paso?'hecho':i===paso?'actual':''}"><span>${i<paso?icono('listo'):i+1}</span>${p}</li>`).join('')}</ol>`:''}
-      ${!c.pedido&&c.opciones.length&&c.estado==='ABIERTO'?`<div class="cli-card"><h3>Elige cómo quieres recibirlo</h3><div class="alternativas">${c.opciones.map(o=>`<article class="${c.aceptacion===o.id?'elegida':''}"><h3>${o.id}) ${esc(o.titulo)}</h3><ul>${o.entregas.map(e=>`<li>${fecha(e.fecha)}: ${esc(lineas(v,e.lineas))}</li>`).join('')}</ul><button class="boton ${c.aceptacion===o.id?'':'suave'}" data-decir="Opción ${o.id}">${c.aceptacion===o.id?'Elegida':'Elegir'}</button></article>`).join('')}</div></div>`:''}
       <div class="cli-dos">${cuadroPedido(v,c)}${cuadroDestino(c)}</div>
       ${c.entregas.length?`<div class="entregas-cliente">${c.entregas.map(e=>tarjetaEntrega(v,c,e)).join('')}</div>`:''}
       ${c.facturas.length?`<div class="cli-card"><h3>Facturas y pagos</h3>${tabla([{t:'Factura'},{t:'Total',n:1},{t:'Saldo',n:1},{t:'Vence'},{t:'Estado'}],c.facturas.map(x=>[`<button type="button" class="enlace-doc" data-doc="${esc(x.id)}">${esc(x.id)}</button>`,soles(x.total),soles(x.saldo),fecha(x.vence),estado(x.estado)]))}</div>`:''}
       ${c.atenciones.map(a=>`<p class="nota">Atención ${esc(a.id)} con ${esc(a.responsable)}: ${a.estado==='ATENDIDO'?esc(a.respuesta):'en revisión'}.</p>`).join('')}
       <div class="cli-dos">${lineaTiempo(c)}${documentosPedido(v,c)}</div>
-    </section>`;}).join(''):'<section><p class="vacio">Todavía no tienes pedidos. Escribe en el chat qué necesitas y para qué día.</p></section>'}
-    ${avisos.length?`<section class="cli-avisos"><h2>Avisos recientes</h2><ul>${avisos.map(m=>`<li><time>${fecha(m.fecha)}</time><span>${esc(m.texto)}</span></li>`).join('')}</ul></section>`:''}
-    <section><h2>Catálogo</h2><ul class="catalogo">${v.productos.map(p=>`<li><span class="envase">${envase(p.id)}</span><div><strong>${esc(p.nombre)}</strong><span>${esc(p.presentacion)}</span><b>${soles(p.precio)} <small>+ IGV</small></b></div></li>`).join('')}</ul></section>`;
+    </section>`;}).join(''):'<section><p class="vacio">Todavía no tienes pedidos. Cuéntale al asesor del chat qué leche necesitas, cuántas cajas y para qué día.</p></section>'}`;
 }

@@ -46,14 +46,10 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
 
   let r=w.hacer('enviar_solicitud',{},'cliente');
-  assert.equal(r.resultado.codigo,'APROBACION_REQUERIDA');
+  assert.equal(r.resultado.codigo,'ABONO_REQUERIDO');
   assert.match(r.resultado.causa,/1,540\.80/);
   assert.equal(w.caso().pedido,undefined);
-  w.decidir('CREDITO','PEDIR_ABONO','Cliente con deuda abierta');
-  const abono=tareas(w.s).find(t=>t.ref==='abono');
-  assert.ok(abono,'Debe pedirse el abono a Tesorería');
-  w.hacer('cobrar',{factura:'F001-000090',monto:2000,referencia:'OP-ABONO-1'},'tesoreria');
-  r=w.hacer('enviar_solicitud',{},'cliente');
+  r=w.hacer('pagar_abono',{caso:w.caso().id,monto:2000},'cliente');
   assert.equal(r.resultado.codigo,'ACEPTADA',r.resultado.causa);
   c=w.caso();
   assert.deepEqual(c.entregas.map(e=>[e.n,e.fecha,e.lineas[0].cajas]),[[1,w.d(3),200],[2,w.d(11),100]]);
@@ -190,10 +186,10 @@ test('Cliente: hitos del pedido, destino confirmable/cambiable y pendientes a su
   assert.ok(!/LT-|LOT-|costo/i.test(texto),'La vista del cliente no muestra lotes ni costos');
 });
 
-test('Cliente: sin pedido por confirmar ni ventana pendiente no hay nada que pedirle',()=>{
+test('Cliente: sin pedido por confirmar ni incidente pendiente no hay nada que pedirle',()=>{
   const w=mundo('normal');
   w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:100}],fecha:w.d(3),pago:'CONTADO'},'ejecutivo');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   assert.deepEqual(vista(w.s,'cliente').casos[0].pendientes,[]);
-  assert.throws(()=>w.hacer('confirmar_ventana',{caso:vista(w.s,'cliente').casos[0].id,entrega:1},'cliente'),/nada por confirmar/i);
+  assert.throws(()=>w.hacer('responder_propuesta',{caso:vista(w.s,'cliente').casos[0].id,incidente:'INC-001',acepta:true},'cliente'),/propuesta esperando/i);
 });

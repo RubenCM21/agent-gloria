@@ -10,12 +10,12 @@ const ev=(w,lineas,cliente=LA)=>evaluarDescuento(w.s,{cliente,lineas});
 const pts=(e,id)=>e.criterios.find(c=>c.id===id).puntos;
 const UHT=cajas=>[{producto:'PRD-001',cajas}];
 
-test('Cliente recurrente y fidelizado: cada criterio suma lo que le corresponde y 300 cajas llegan a 8,2 %',()=>{
+test('Cliente recurrente y fidelizado: cada criterio suma lo que le corresponde y 300 cajas llegan a 8,5 %',()=>{
   const w=mundo('normal'),e=ev(w,UHT(300));
-  assert.deepEqual(['cantidad','volumen','variedad','frecuencia','fidelidad','financiero'].map(k=>pts(e,k)),[30,10,0,10,12,20]);
-  assert.equal(e.puntos,82);
-  assert.equal(e.descuentoComercial,8.2);
-  assert.equal(e.maximoPermitido,8.2);
+  assert.deepEqual(['cantidad','volumen','variedad','frecuencia','fidelidad','financiero'].map(k=>pts(e,k)),[30,10,0,10,15,20]);
+  assert.equal(e.puntos,85);
+  assert.equal(e.descuentoComercial,8.5);
+  assert.equal(e.maximoPermitido,8.5);
   assert.equal(e.politica,POLITICA_DESCUENTOS.version);
 });
 
@@ -97,12 +97,13 @@ test('Ejecutivo: hasta 5 % se aplica solo, con decimales, y no abre ninguna auto
   assert.equal(w.pendiente('DESCUENTO'),undefined);
 });
 
-test('Jefatura: de 5 % hasta el máximo calculado decide una sola autorización con ficha completa',()=>{
+test('Jefatura: de 5 % hasta el máximo calculado decide una sola autorización, sin exponer el cálculo',()=>{
   const w=mundo('normal');
   w.hacer('nuevo_pedido',{lineas:UHT(300),fecha:w.d(3),descuento:8,pago:'CONTADO'},'ejecutivo');
   const a=w.pendiente('DESCUENTO'),q=w.caso().cotizacion;
   assert.equal(a.rol,'jefatura');assert.equal(q.estado,'EN_APROBACION');
-  assert.equal(a.ficha.puntos,82);assert.equal(a.ficha.maximoPermitido,8.2);
+  assert.equal(q.evaluacion.puntos,85);assert.equal(q.evaluacion.maximoPermitido,8.5);
+  assert.equal(a.ficha,undefined,'El cálculo no se muestra en el portal interno');assert.ok(!/Máximo permitido/.test(a.detalle+JSON.stringify(a.datos)));
   assert.ok(a.opciones.map(o=>o.id).join()==='APROBAR,CONTRAOFERTA,RECHAZAR');
   w.falla('decidir',{aprobacion:a.id,decision:'APROBAR',motivo:'Prueba'},'ejecutivo',/Solo Jefatura/);
   w.hacer('decidir',{aprobacion:a.id,decision:'APROBAR',motivo:'Cliente fiel y buen pagador'},'jefatura');
@@ -130,13 +131,13 @@ test('Jefatura rechaza: queda el descuento del ejecutivo o el máximo si es meno
   assert.equal(w.caso().cotizacion.descuento,5);assert.equal(w.pendiente('DESCUENTO'),undefined);
 });
 
-test('Cliente que pide más de lo permitido recibe una contraoferta válida y no llega a Jefatura por una solicitud inviable',()=>{
+test('Cliente que pide más de lo permitido recibe una contraoferta válida: nunca se aplica más del máximo calculado',()=>{
   const w=mundo('normal');
   w.hacer('nuevo_pedido',{lineas:UHT(20),fecha:w.d(3),descuento:9,pago:'CONTADO'},'cliente');
   const q=w.caso().cotizacion;
   assert.ok(q.contraoferta);assert.equal(q.solicitado,9);
-  assert.equal(q.descuento,q.evaluacion.maximoPermitido);assert.ok(q.descuento<=5);
-  assert.equal(w.pendiente('DESCUENTO'),undefined,'Lo que cabe en el máximo del ejecutivo no se deriva');
+  assert.equal(q.descuento,q.evaluacion.maximoPermitido);
+  assert.equal(!!w.pendiente('DESCUENTO'),q.descuento>5,'Hasta el límite del ejecutivo no se deriva; por encima decide Jefatura');
 });
 
 test('Cambiar cantidades recalcula; la autorización vigente se conserva si el máximo calculado la sigue cubriendo',()=>{
