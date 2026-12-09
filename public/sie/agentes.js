@@ -2,6 +2,7 @@
 import {esc,soles,num,fecha,dplus,suma,icono,estado,tabla,barra,medidor,hora,sucesos} from './ui.js';
 import {corto,lineas,rol,f,chipAgente,nombreAgente,casoActual,relevantes,entradas,reglas,permisos,listaControles,unControl,barraAvance,listaExternos} from './comun.js';
 import {estadoViaje} from './mapa.js';
+import {tabDocumentos,tabHistorial} from './documentos.js';
 
 const sec=(titulo,cuerpo)=>`<section><h2>${esc(titulo)}</h2>${cuerpo}</section>`;
 const cifras=lista=>`<dl class="cifras chicas">${lista.map(([t,val,nota,tono])=>`<div class="${tono||''}"><dt>${esc(t)}</dt><dd>${esc(val)}</dd>${nota?`<p>${esc(nota)}</p>`:''}</div>`).join('')}</dl>`;
@@ -160,7 +161,7 @@ export function panelQM(v,ui){
 }
 
 // ---------- A4 Almacén ----------
-const pestanas=(ui,clave,lista,def)=>{
+export const pestanas=(ui,clave,lista,def)=>{
   const act=(ui.tab||{})[clave]||def;
   return {act,html:`<nav class="pestanas" role="tablist">${lista.map(([k,t])=>`<button role="tab" data-tab="${clave}:${k}" aria-selected="${k===act}">${esc(t)}</button>`).join('')}</nav>`};
 };
@@ -168,10 +169,12 @@ const TIPO_MOV={APERTURA:'Saldo inicial',INGRESO:'Ingreso',REUBICAR:'Reubicació
 
 // ---------- A4 Almacenes (WMS) ----------
 export function panelA4(v,ui){
-  const T=pestanas(ui,'a4',[['3d','Almacén 3D'],['inv','Inventario'],['mov','Movimientos'],['sal','Salidas y conteo']],'3d');
+  const T=pestanas(ui,'a4',[['3d','Almacén 3D'],['inv','Inventario'],['mov','Movimientos'],['sal','Salidas y conteo'],['doc','Documentos'],['his','Historial']],'3d');
   const ajustes=v.aprobaciones.some(a=>a.agente==='A4')?sec('Ajustes por autorizar',listaControles(v,{agente:'A4'})):'';
   let cuerpo;
   if(T.act==='3d')cuerpo=`<div class="e3d-marco" data-escena="wms"></div>`;
+  else if(T.act==='doc')cuerpo=tabDocumentos(v,ui,'A4');
+  else if(T.act==='his')cuerpo=tabHistorial(v,ui,'A4');
   else if(T.act==='inv'){
     cuerpo=v.wms.almacenes.map(a=>{
       const p=v.wms.palets.filter(x=>x.almacen===a.id).sort((x,y)=>x.vence.localeCompare(y.vence)||x.ubicacion.localeCompare(y.ubicacion));
@@ -204,10 +207,12 @@ function tarjetaViaje(v,x){
     <div class="acciones"><button class="boton suave chico" data-incidente="${esc(x.caso)}:${x.n}:TRAFICO">Simular tráfico</button><button class="boton suave chico" data-incidente="${esc(x.caso)}:${x.n}:BLOQUEO">Simular vía bloqueada</button></div></article>`;
 }
 export function panelA5(v,ui){
-  const T=pestanas(ui,'a5',[['vivo','En vivo'],['viajes','Viajes'],['flota','Flota'],['rutas','Rutas']],'vivo');
+  const T=pestanas(ui,'a5',[['vivo','En vivo'],['viajes','Viajes'],['flota','Flota'],['rutas','Rutas'],['doc','Documentos'],['his','Historial']],'vivo');
   let cuerpo;
   if(T.act==='vivo')cuerpo=`<div class="e3d-marco" data-escena="tms"></div>
     ${v.viajes.length?`<div class="viajes">${v.viajes.map(x=>tarjetaViaje(v,x)).join('')}</div>`:''}`;
+  else if(T.act==='doc')cuerpo=tabDocumentos(v,ui,'A5');
+  else if(T.act==='his')cuerpo=tabHistorial(v,ui,'A5');
   else if(T.act==='viajes')cuerpo=sec('Viajes y entregas',tabla([{t:'Entrega'},{t:'Cliente'},{t:'Carga'},{t:'Vehículo'},{t:'Salida'},{t:'Llegada'},{t:'Estado'},{t:'Comprobantes'}],
       v.envios.map(x=>[`${esc(x.caso)} E${x.n}<br><small>${f(v,x.fecha)}</small>`,esc(x.cliente),`${num(x.carga.cajas)} cajas<br><small>${num(x.carga.kg)} kg, ${x.carga.m3} m³${x.carga.frio?', con frío':''}</small>`,x.placa?esc(x.placa):'—',x.salida||'—',
         x.llegadaReal?`<strong>${x.llegadaReal}</strong>${x.tarde?' <span class="mal-texto">con atraso</span>':''}<br><small>estimada ${esc(x.llegadaEstimada||'—')}</small>`:esc(x.llegadaEstimada||'—'),estado(x.estado),

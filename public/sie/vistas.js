@@ -1,7 +1,8 @@
 // Vistas del Centro de Operaciones: torre de control, agentes, controles, indicadores, bitácora, guía, laboratorio y portal del cliente.
 import {esc,soles,num,fecha,dplus,icono,estado,tabla,sucesos,NIVELES} from './ui.js';
 import {corto,lineas,frase,rol,nombreCliente,casoActual,relevantes,chipAgente,nombreAgente,entradas,reglas,permisos,listaControles,unControl,listaExternos,externos,VERBOS} from './comun.js';
-import {PANELES} from './agentes.js';
+import {PANELES,pestanas} from './agentes.js';
+import {tabDocumentos,tabHistorial} from './documentos.js';
 import {estadoViaje} from './mapa.js';
 export {casoActual};
 
@@ -81,10 +82,12 @@ export function agente(v,ui,id){
   const eventos=relevantes(v.eventos.filter(e=>e.agente===id)).reverse();
   const pend=v.aprobaciones.filter(x=>x.agente===id);
   const entrada=`<section class="entrada">${entradas(a)}</section>`;
-  return `<header class="agente-cab"><span class="agente-codigo">${a.id}</span><div><h1>${esc(a.nombre)}</h1></div></header>
+  const propias=id==='A4'||id==='A5';
+  const T=propias?null:pestanas(ui,`ag${id}`,[['op','Operación'],['doc','Documentos'],['his','Historial']],'op');
+  const cuerpo=propias?PANELES[id](v,ui):`${T.html}${T.act==='op'?PANELES[id](v,ui):T.act==='doc'?tabDocumentos(v,ui,id):tabHistorial(v,ui,id)}`;
+  return `<header class="agente-cab"><span class="agente-codigo">${a.id}</span><div><h1>${esc(a.nombre)}</h1></div>${id!=='A0'?`<button class="boton suave simular" data-simular="${id}" ${ui.ocupado?'disabled':''}>Simular un hecho</button>`:''}</header>
     ${(pend.length||externos(v,{agente:id}).length)&&id!=='A0'?`<section class="agente-trabajo"><h2>Esperando a una persona o al exterior</h2>${pend.length?`<ul class="pendientes">${pend.map(c=>unControl(v,c)).join('')}</ul>`:''}${listaExternos(v,{agente:id})}</section>`:''}
-    ${PANELES[id](v,ui)}
-    <section><h2>Qué hizo y por qué</h2>${sucesos(eventos.slice(0,ui.todo?200:8),v.agentes,'Este agente todavía no actuó.')}${eventos.length>8&&!ui.todo?`<button class="boton suave" data-todo>Ver los ${eventos.length} registros</button>`:''}</section>
+    ${cuerpo}
     <details class="ficha"><summary>Ficha del agente</summary><p>${esc(a.proposito)} Responsable: ${esc(a.responsable)}. Sistema: ${esc(a.sistema)}.</p>${entrada}<section class="limites">${reglas(a)}${permisos(a)}</section></details>`;
 }
 

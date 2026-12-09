@@ -3,6 +3,7 @@ import {esc,soles,fecha,dplus,icono,datosTabla,avisar,hora} from './ui.js';
 import * as V from './vistas.js';
 import {animar} from './mapa.js';
 import {montarEscenas} from './escenas.js';
+import {visorDocumento} from './documentos.js';
 import {relevantes,VERBOS} from './comun.js';
 
 const $=s=>document.querySelector(s);
@@ -376,6 +377,8 @@ document.addEventListener('click',async e=>{
   if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};return pintarContenido();}
   if(d.etapa!==undefined){S.ui.etapa=S.ui.etapa===d.etapa?'':d.etapa;return pintarContenido();}
   if(d.verCaso){S.ui.caso=d.verCaso;location.hash='#/';return pintarContenido();}
+  if(d.simular){const r=await accionar('simular',{agente:d.simular},'sistema',{mensaje:false});if(r?.ok&&r.resultado)avisar(r.resultado.aplicado?`${r.resultado.id}: ${r.resultado.titulo}`:r.resultado.mensaje,'aviso');return;}
+  if(d.doc){const x=S.v.docs?.find(k=>k.id===d.doc);if(x)abrirHoja(visorDocumento(S.v,x));return;}
   if(d.sistema)return accionar('sistema',{sistema:d.sistema,activo:d.valor==='true'},'sistema');
   if(d.repetir!==undefined){
     if(!S.ultimo)return avisar('Primero ejecuta alguna acción; luego podrás reenviarla.','aviso');

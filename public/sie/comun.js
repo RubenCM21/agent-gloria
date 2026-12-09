@@ -10,7 +10,7 @@ export const nombreCliente=(v,id)=>v.clientes?.find(c=>c.id===id)?.nombre||id;
 export const f=(v,iso)=>iso?`${fecha(iso)} <small>${dplus(v.d0,iso)}</small>`:'—';
 export const abrirCaso=c=>c.estado==='ABIERTO';
 export const relevantes=lista=>lista.filter(e=>!e.titulo.startsWith('Reloj de simulación'));
-export const casoActual=(v,id)=>v.casos.find(c=>c.id===id)||[...v.casos].reverse().find(abrirCaso)||v.casos.at(-1)||null;
+export const casoActual=(v,id)=>v.casos.find(c=>c.id===id)||[...v.casos].reverse().find(c=>abrirCaso(c)&&!c.simulado)||[...v.casos].reverse().find(c=>!c.simulado)||v.casos.at(-1)||null;
 export const chipAgente=(v,id)=>`<a class="chip-agente" href="#/agente/${esc(id)}" title="${esc(v.agentes?.find(a=>a.id===id)?.nombre||id)}">${esc(id)}</a>`;
 export const nombreAgente=(v,id)=>v.agentes?.find(a=>a.id===id)?.nombre||id;
 

@@ -54,7 +54,7 @@ export function ficha(e,{agentes,abierta=false}={}){
   return `<li class="suceso n-${esc(e.nivel)}">
     <span class="suceso-marca" title="${esc(NIVELES[e.nivel])}">${icono(e.nivel)}</span>
     <details ${abierta?'open':''}>
-      <summary><span class="suceso-titulo">${esc(e.titulo)}</span><span class="suceso-meta"><a class="chip-agente" href="#/agente/${esc(e.agente)}">${esc(e.agente)} ${esc(a?.nombre||'')}</a>${e.para?`<span class="hacia">${icono('hacia')}<b>${esc(e.para)}</b></span>`:''}<span>${esc(NIVELES[e.nivel])}</span><span>${fecha(e.fecha)}${e.ts?`, ${hora(e.ts)}`:''}</span></span></summary>
+      <summary><span class="suceso-titulo">${esc(e.titulo)}${e.sim?' <span class="chip-sim">simulado</span>':''}</span><span class="suceso-meta"><a class="chip-agente" href="#/agente/${esc(e.agente)}">${esc(e.agente)} ${esc(a?.nombre||'')}</a>${e.para?`<span class="hacia">${icono('hacia')}<b>${esc(e.para)}</b></span>`:''}<span>${esc(NIVELES[e.nivel])}</span><span>${fecha(e.fecha)}${e.ts?`, ${hora(e.ts)}`:''}</span></span></summary>
       <div class="porque">
         ${e.detalle?`<p>${esc(e.detalle)}</p>`:''}
         ${e.regla?`<p class="regla"><strong>Regla:</strong> ${esc(e.regla)}</p>`:''}
