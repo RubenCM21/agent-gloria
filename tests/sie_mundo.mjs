@@ -1,11 +1,11 @@
 // Utilidades de prueba del Centro SIE.
 import assert from 'node:assert/strict';
-import {estadoInicial} from '../lib/sie/maestro.js';
+import {nuevaSesion} from '../lib/sie/orquestador.js';
 import {ejecutar} from '../lib/sie/motor.js';
 import {sumarDias} from '../lib/rules.js';
 
 export function mundo(escenario='faltante'){
-  const w={s:estadoInicial(escenario)};
+  const w={s:nuevaSesion(escenario)};
   w.d=n=>sumarDias(w.s.d0,n);
   w.hacer=(accion,params,rol)=>{
     const r=ejecutar(w.s,{accion,params,rol});w.s=r.estado;
@@ -21,7 +21,14 @@ export function mundo(escenario='faltante'){
     const a=w.pendiente(tipo);assert.ok(a,`Debe existir una decisión ${tipo}`);
     return w.hacer('decidir',{aprobacion:a.id,decision,motivo,...extra},a.rol);
   };
+  // Decisión de un control concreto (por ejemplo, un lote entre varios pendientes).
+  w.decidirRef=(tipo,ref,decision,motivo='Sustento de prueba')=>{
+    const a=w.s.aprobaciones.find(x=>x.estado==='PENDIENTE'&&x.tipo===tipo&&x.ref===ref);assert.ok(a,`Debe existir ${tipo} ${ref}`);
+    return w.hacer('decidir',{aprobacion:a.id,decision,motivo},a.rol);
+  };
   w.caso=()=>w.s.casos.at(-1);
+  w.lote=id=>w.s.lotes.find(l=>l.id===id);
+  w.entrega=n=>w.caso().entregas.find(e=>e.n===n);
   w.hasta=fecha=>{if(fecha>w.s.hoy)w.hacer('avanzar',{hasta:fecha},'sistema');};
   return w;
 }

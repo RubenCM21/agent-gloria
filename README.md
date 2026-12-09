@@ -1,6 +1,6 @@
-# Centro SIE: agentes A0 a A10 (PC4)
+# Centro SIE: siete agentes y un orquestador (PC4)
 
-La página principal (`/`) es ahora el **Centro SIE**: un solo panel con los once agentes, desde el pedido hasta la conciliación del cobro. Cómo ejecutarlo, publicarlo y probarlo: **[GUIA_CENTRO_SIE.md](GUIA_CENTRO_SIE.md)**.
+La página principal (`/`) es ahora el **Centro SIE**: un solo panel con siete agentes (Comercial, Planeamiento y producción, Mantenimiento, Calidad, Almacén, Transporte y Finanzas) y el orquestador que los coordina, desde el pedido hasta la conciliación del cobro, en tiempo real y con una vista interna y otra del cliente. Una persona solo interviene en seis controles. Cómo ejecutarlo, publicarlo y probarlo: **[GUIA_CENTRO_SIE.md](GUIA_CENTRO_SIE.md)**.
 
 La demostración comercial descrita abajo se mantiene en `/clasico.html` (los enlaces con `?escenario=` siguen funcionando).
 
