@@ -6,7 +6,8 @@ La página principal (`/`) es el **Centro SIE** (GE703, Grupo 6, caso Gloria): s
 
 - **Agentes con reglas, no con IA:** cada decisión sale de reglas deterministas con su dato y su fuente; una persona decide solo los seis controles (descuento, crédito, lote, pago o abono, ajuste, compra sobre el límite). La IA solo interpreta el chat y redacta resúmenes, y el sistema funciona sin ella.
 - **Almacén 3D (WMS):** paletas (HU) conciliadas con los lotes, ubicaciones únicas, FEFO, zona de calidad y montacargas que solo se mueve cuando hay un movimiento real. Three.js va empaquetado en `public/vendor`, sin CDN.
-- **Seguimiento en vivo (TMS):** camiones sobre la red de rutas con la misma interpolación del servidor, ficha del viaje, incidentes y recalculo de la llegada.
+- **Seguimiento en vivo (TMS):** mapa de calles de OpenStreetMap (Leaflet) con rutas por calle y alternativas (OSRM) y el camión moviéndose por ellas; ficha del viaje, tráfico y recálculo de la llegada. Necesita internet en el navegador.
+- **Proceso del almacén:** el día de la entrega, picking, packing, verificación, muelle y carga corren en tiempo real comprimido con su hora y sus recursos; las paletas pasan del rack al muelle y el camión sale al terminar.
 - **Contabilidad de partida doble:** libro mayor derivado de las operaciones, cuatro estados financieros, proyección de caja y presupuesto.
 - **Documentos y trazabilidad:** cada agente tiene Operación, Documentos e Historial; los documentos salen del estado, están marcados «SIMULADO — SIN VALIDEZ TRIBUTARIA» y apuntan a los que los respaldan.
 - **Simular:** cada agente ofrece hechos aleatorios con semilla (reproducibles) y un menú que dice qué falta cuando un hecho no es posible. Historial consolidado de incidentes en el orquestador.

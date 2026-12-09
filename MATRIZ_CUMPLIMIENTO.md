@@ -2,7 +2,7 @@
 
 Frente a `Especificacion_Maestra_SIE_Gloria_para_Claude.md`, §19. Estado según el código y las pruebas que existen hoy; **Cumple** solo si hay una prueba automática o de navegador que lo demuestra. «Parcial» y «No cumple» se explican en la última columna.
 
-Resultado de la última corrida: `npm test` → 342 pruebas, 0 fallas; `npm run check` → sintaxis correcta en todos los archivos. Navegador (Playwright + Chrome con WebGL por software): `tests/ui/wms_tms_navegador.py` y `tests/ui/simulacion_documentos_navegador.py`, sin errores de consola.
+Resultado de la última corrida: `npm test` → 345 pruebas, 0 fallas; `npm run check` → sintaxis correcta en todos los archivos. Navegador (Playwright + Chrome con WebGL por software): `tests/ui/wms_tms_navegador.py`, `proceso_wms_navegador.py`, `gps_navegador.py` y `simulacion_documentos_navegador.py`, sin errores de consola. El mapa de calles y el ruteo se probaron con respuestas simuladas porque el entorno de desarrollo no tiene internet.
 
 | ID | Requisito | Archivos | Estado | Prueba / límite |
 |---|---|---|---|---|
@@ -27,14 +27,14 @@ Resultado de la última corrida: `npm test` → 342 pruebas, 0 fallas; `npm run 
 | P19 | Lote en cuarentena hasta liberar; no vender antes | `calidad.js`, `wms.js` | Cumple | `sie_wms` (producción a inspección, liberar sube al rack), `sie_excepciones`. |
 | P20 | Rechazo parcial/total activa trazabilidad y replanifica | `calidad.js` | Cumple | `sie_excepciones` (rechazo, retención con reasignación de cobertura). |
 | P21 | WMS 3D con HU, lote, posición y cantidad; movimiento por pasillos | `wms.js`, `public/sie/wms3d.js` | Cumple | `sie_wms` (5 pruebas) + `wms_tms_navegador.py`. |
-| P22 | Picking parcial, FEFO, vida útil; falla de montacargas replanifica | `wms.js` | Parcial | FEFO y picking parcial probados; la competencia entre tareas por equipo y la falla de montacargas no. |
-| P23 | Packing/staging/carga por tiempo y recursos; salida a tránsito | `wms.js`, `logistica.js` | Parcial | Salida con guía y tránsito probados en `sie_wms`; las etapas de packing/staging no se miden con recursos. |
+| P22 | Picking parcial, FEFO, vida útil; falla de montacargas replanifica | `wms.js`, `tareas.js` | Parcial | FEFO y picking parcial (queda el resto en el rack y una HU nueva pasa al muelle) probados en `sie_piso`; no hay competencia entre tareas por equipo ni falla de montacargas. |
+| P23 | Packing/staging/carga por tiempo y recursos; salida a tránsito | `tareas.js`, `logistica.js` | Parcial | `sie_piso`: el día de la entrega corren picking, packing, verificación, muelle y carga con las tasas de la especificación; el camión sale al terminar la última y salen las paletas del muelle. Personal y equipos son fijos, no se reparten entre varias entregas. |
 | P24 | Capacidad de ubicación/muelle/vehículo; pallets, volumen, peso, frío | `wms.js`, `logistica.js` | Parcial | Capacidad de ubicación y carga por peso/frío probadas (`sie_excepciones`, tres productos); muelles no. |
-| P25 | Ruta sobre red vial, marcador progresivo; bloqueo recalcula ETA | `maestro.js`, `logistica.js`, `public/sie/tms3d.js` | Parcial | Marcador progresivo y recalculo de ETA probados. **La red vial es sintética** hasta correr `scripts/importar-red-vial.mjs` con internet. |
+| P25 | Ruta sobre red vial, marcador progresivo; bloqueo recalcula ETA | `maestro.js`, `logistica.js`, `public/sie/mapa-gps.js` | Parcial | Marcador progresivo y recalculo de ETA probados. El navegador dibuja calles reales (OpenStreetMap) y rutas por calle con alternativas (OSRM) y mueve el camión sobre ellas; **no se pudo verificar con internet real** (solo con respuestas simuladas). El servidor decide sobre 3 opciones por cliente y el tráfico es sintético. |
 | P26 | Accidente y falla simultáneos no detienen lo independiente | `motor.js`, `simulador.js` | Cumple | `sie_simulador` («cada módulo genera un hecho… no rompe WMS ni contabilidad»). |
 | P27 | Cambio de fecha valida vida útil y conserva la promesa original | `comercial.js` | Cumple | `sie_excepciones` (leche fresca 70 %, cambio de fecha del cliente). |
 | P28 | GPS llegada sin POD no entrega; POD sin pago no cancela deuda | `logistica.js`, `finanzas.js` | Parcial | Camión llega solo → GPS, acta y factura (probado). Cobro independiente de la entrega probado; el caso «llegada sin POD» no tiene prueba aparte. |
-| P29 | GRE y expediente con ID por pedido/viaje; documentos simulados identificados | `documentos.js` | Parcial | `sie_documentos` (4 pruebas, traza cotización→factura, sello «SIMULADO»). La GRE tiene un solo destinatario y no hay versiones ni rectificación. |
+| P29 | GRE y expediente con ID por pedido/viaje; documentos simulados identificados | `documentos.js` | Parcial | `sie_documentos` (4 pruebas, traza cotización→factura, sello «SIMULADO»). La guía lleva remitente, destinatario con RUC, puntos de partida y llegada, motivo, modalidad, vehículo, conductor y peso; un solo destinatario, sin versiones ni rectificación; no se emite boleta. |
 | P30 | Anticipo y entrega parcial sin duplicar | `finanzas.js` | Cumple | `sie_excepciones` («Anticipo: 40 %…», «la factura lo descuenta»). |
 | P31 | Pago duplicado/no identificado no reduce saldo | `finanzas.js` | Cumple | `sie_excepciones` (abono sin identificar), `sie_contabilidad`. |
 | P32 | Cotejo a tres vías; bloquea solo lo cuestionado; conciliación | `finanzas.js` | Cumple | `sie_excepciones` («orden 100, recibido 90, facturado 100»; conciliación de seis estados). |
@@ -56,11 +56,12 @@ Resultado de la última corrida: `npm test` → 342 pruebas, 0 fallas; `npm run 
 
 ## Limitaciones conocidas
 
-1. **Red vial sintética.** Las rutas son polilíneas; `scripts/importar-red-vial.mjs` genera la geometría real desde OSRM y requiere internet (no disponible en el entorno de desarrollo).
+1. **Calles reales sin verificar en vivo.** El mapa y las rutas por calle se piden desde el navegador a OpenStreetMap y al servidor público de OSRM; sin internet se muestra el esquema de rutas del sistema. El servidor sigue con 3 opciones por cliente.
 2. **Reloj.** Fecha de arranque fija (15/12/2026), tope ×4 en reproducción; sin hora real de Lima.
 3. **Un cliente y una flota propia.** No hay competencia entre clientes ni transporte externo.
 4. **Documentos derivados del estado.** No hay versionado, rectificación ni GRE con varios destinatarios.
 5. **A0 sin bandeja de salida persistente.** Cubre duplicados y caída, no pérdida de eventos.
 6. **VRP, muestreo detallado de calidad y personal de producción** no están modelados.
 7. **Ventas simuladas de fondo** desactivadas por defecto.
-8. **Pruebas contra Supabase real** no se corrieron desde el entorno de desarrollo (sin acceso); se verificó el despliegue y `/api/health`.
+8. **Tiempos de calidad.** La liberación tarda 3, 2 y 1 día (UHT, evaporada, fresca); la especificación pide 7, 15 y 1 día. Cambiarlos mueve las fechas del recorrido 300/200 del documento y rompe 6 pruebas; está pendiente de decisión.
+9. **Pruebas contra Supabase real** no se corrieron desde el entorno de desarrollo (sin acceso); se verificó el despliegue y `/api/health`.
