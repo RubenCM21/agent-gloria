@@ -1,6 +1,8 @@
 // Centro de Operaciones SIE: estado de la pantalla, navegación, acciones y hojas de decisión.
-import {esc,soles,fecha,dplus,icono,datosTabla,avisar,NIVELES} from './ui.js';
+import {esc,soles,fecha,dplus,icono,datosTabla,avisar,hora} from './ui.js';
 import * as V from './vistas.js';
+import {animar} from './mapa.js';
+import {relevantes,VERBOS} from './comun.js';
 
 const $=s=>document.querySelector(s);
 const el={barra:$('#barra'),cab:$('#cabecera'),main:$('#contenido'),chat:$('#chat'),hoja:$('#hoja')};
@@ -9,7 +11,7 @@ const uuid=()=>crypto.randomUUID?.()??'10000000-1000-4000-8000-100000000000'.rep
 const guardado={leer(k){try{return localStorage.getItem(k);}catch{return null;}},escribir(k,v){try{localStorage.setItem(k,v);}catch{/* navegación privada: solo dura la pestaña */}}};
 const sesion=guardado.leer('sie-sesion')||uuid();guardado.escribir('sie-sesion',sesion);
 
-const S={v:null,ocupado:false,ultimo:null,chatAbierto:false,menu:false,vistosChat:0,
+const S={v:null,ocupado:false,ultimo:null,chatAbierto:false,menu:false,vistosChat:0,offset:0,reproducir:false,diferida:null,ultimaInterna:'#/',
   ui:{caso:null,etapa:'',genealogia:null,resumen:null,resumiendo:false,filtroAgente:'',filtroNivel:'',filtroCaso:'',todo:false,actuar:guardado.leer('sie-actuar')||'',lab:{}}};
 
 const ruta=()=>{const [nombre='',param=null]=location.hash.replace(/^#\/?/,'').split('/');return {nombre:nombre||'torre',param};};
@@ -27,15 +29,62 @@ async function pedir(cuerpo){
   }catch(e){return {ok:false,error:e.name==='AbortError'?'El servidor tardó demasiado. Vuelve a intentarlo.':'No hay conexión con el servidor.'};}
   finally{clearTimeout(reloj);}
 }
+// Toda vista que llega fija el reloj del servidor: los camiones se mueven con esa hora, no con la de la computadora.
+function fijar(vista){S.offset=vista.ahora-Date.now();vista.offset=S.offset;S.v=vista;}
 async function cargar(){
   const d=await pedir();
   if(!d.ok){el.main.innerHTML=`<div class="falla"><h1>No se pudo abrir el centro</h1><p>${esc(d.error)}</p><button class="boton" data-recargar>Reintentar</button></div>`;return;}
-  S.v=d.vista;pintar();
+  fijar(d.vista);pintar();marcarVivo();
 }
 // Si la respuesta vino con la vista de otro perfil, se vuelve a pedir la que corresponde a la pantalla.
 async function adoptar(vista){
-  if(vista&&vista.soloCliente===(rolVista()==='cliente')){S.v=vista;pintar();}else await cargar();
+  if(vista&&vista.soloCliente===(rolVista()==='cliente')){fijar(vista);S.diferida=null;pintar();marcarVivo();}else await cargar();
 }
+
+// ---------- Tiempo real ----------
+// Cada 4 s se pide el estado; solo se repinta si cambió (huella) y sin pisar lo que la persona está escribiendo.
+const enFormulario=()=>{const a=document.activeElement;return !!a&&a.matches?.('input,textarea,select')&&!!a.closest('#contenido');};
+function marcarVivo(){const n=document.getElementById('vivo-hora');if(n)n.textContent=hora(Date.now()+S.offset);}
+function avisarNuevos(antes,despues){
+  if(!antes?.eventos||!despues?.eventos)return;
+  const vistos=new Set(antes.eventos.map(e=>e.id));
+  const nuevos=relevantes(despues.eventos.filter(e=>!vistos.has(e.id)&&e.nivel!=='consulta'));
+  for(const e of nuevos.slice(-3))avisar(`${e.agente}: ${e.titulo}`,['rechaza','bloquea','alerta'].includes(e.nivel)?'aviso':'info');
+  if(nuevos.length>3)avisar(`Y ${nuevos.length-3} movimientos más. Están en la bitácora.`,'info');
+}
+async function sondear(){
+  if(!S.v||S.ocupado||S.sondeando||document.hidden)return;
+  S.sondeando=true;
+  try{
+    const d=await pedir();
+    if(!d.ok||!d.vista||d.vista.soloCliente!==(rolVista()==='cliente'))return;
+    const nueva=d.vista;
+    S.offset=nueva.ahora-Date.now();
+    if(nueva.huella===S.v.huella){marcarVivo();return;}
+    if(S.ocupado)return;
+    if(el.hoja.open||enFormulario()){S.diferida=nueva;return;}
+    const antes=S.v;fijar(nueva);S.diferida=null;
+    const y=window.scrollY;pintar();window.scrollTo(0,y);marcarVivo();
+    avisarNuevos(antes,nueva);
+  }finally{S.sondeando=false;}
+}
+// Lo que quedó en espera mientras se escribía se aplica al salir del campo.
+document.addEventListener('focusout',()=>setTimeout(()=>{if(S.diferida&&!enFormulario()&&!el.hoja.open&&!S.ocupado){const antes=S.v,n=S.diferida;S.diferida=null;fijar(n);pintar();avisarNuevos(antes,n);}},150));
+setInterval(sondear,4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sondear();});
+
+// «Reproducir»: avanza un día cada 12 s, pero espera a que el camión llegue de verdad y a que una persona resuelva sus controles.
+function enRuta(v){return (v.viajes||[]).length>0||(v.casos||[]).some(c=>(c.entregas||[]).some(e=>e.estado==='EN_RUTA'));}
+function motivoPausa(v){
+  if(v.aprobaciones?.length)return 'Pausado: espera una decisión';
+  if(enRuta(v))return 'Esperando al camión';
+  if(!(v.casos||[]).some(c=>c.estado==='ABIERTO'))return 'Sin pedidos abiertos';
+  return '';
+}
+setInterval(async()=>{
+  if(!S.reproducir||!S.v||S.ocupado||document.hidden||el.hoja.open||motivoPausa(S.v))return;
+  await accionar('avanzar',{dias:1},'sistema',{mensaje:false});
+},12000);
 function ocupar(si){S.ocupado=si;document.body.classList.toggle('ocupado',si);}
 
 async function accionar(accion,params={},rol='ejecutivo',{idem=uuid(),mensaje=true}={}){
@@ -70,38 +119,50 @@ async function conversar(texto){
 }
 
 // ---------- Pintado ----------
-const SECCIONES={torre:'Torre de control',decisiones:'Decisiones',bitacora:'Bitácora',laboratorio:'Laboratorio',guia:'Cómo probar',cliente:'Vista del cliente'};
+const SECCIONES={torre:'Torre de control',controles:'Controles',indicadores:'Indicadores',bitacora:'Bitácora',laboratorio:'Laboratorio',guia:'Cómo probar',cliente:'Vista del cliente'};
 
 function pintarBarra(){
   const v=S.v,r=ruta();
   const enlace=(href,activo,ic,texto,n)=>`<a href="${href}" ${activo?'aria-current="page"':''}>${ic}<span>${texto}</span>${n?`<b class="contador">${n}</b>`:''}</a>`;
-  const agentes=v.soloCliente?[]:v.agentes;
+  if(v.soloCliente){
+    el.barra.innerHTML=`<a class="marca" href="#/cliente"><img src="/sie/icono.svg" alt=""><span>Centro SIE<small>Leche Gloria, Grupo 6</small></span></a>`;
+    return;
+  }
+  const por=id=>{const a=v.agentes.find(x=>x.id===id);return a.controles+a.atenciones+a.tareas;};
   el.barra.innerHTML=`<a class="marca" href="#/"><img src="/sie/icono.svg" alt=""><span>Centro SIE<small>Leche Gloria, Grupo 6</small></span></a>
     <nav>
       ${enlace('#/',r.nombre==='torre',icono('torre'),'Torre de control')}
-      ${enlace('#/decisiones',r.nombre==='decisiones',icono('decision'),'Decisiones',v.aprobaciones?.length)}
+      ${enlace('#/agente/A0',r.param==='A0',`<i class="codigo">A0</i>`,'Orquestador')}
       <h2>Agentes</h2>
-      ${agentes.length?agentes.map(a=>enlace(`#/agente/${a.id}`,r.param===a.id,`<i class="codigo">${a.id}</i>`,esc(a.nombre),a.decisiones+a.tareas)).join(''):'<p class="nav-nota">Visibles solo para el equipo.</p>'}
-      <h2>Evidencia</h2>
+      ${v.agentes.filter(a=>a.id!=='A0').map(a=>enlace(`#/agente/${a.id}`,r.param===a.id,`<i class="codigo">${a.id}</i>`,esc(a.nombre),por(a.id))).join('')}
+      <h2>Control y datos</h2>
+      ${enlace('#/controles',r.nombre==='controles',icono('control'),'Controles',v.aprobaciones.length)}
+      ${enlace('#/indicadores',r.nombre==='indicadores',icono('indicadores'),'Indicadores')}
       ${enlace('#/bitacora',r.nombre==='bitacora',icono('bitacora'),'Bitácora')}
+      <h2>Pruebas</h2>
       ${enlace('#/laboratorio',r.nombre==='laboratorio',icono('lab'),'Laboratorio')}
       ${enlace('#/guia',r.nombre==='guia',icono('guia'),'Cómo probar')}
-      <h2>Cliente</h2>
-      ${enlace('#/cliente',r.nombre==='cliente',icono('cliente'),'Vista del cliente')}
     </nav>`;
 }
 
 function pintarCabecera(){
-  const v=S.v;
+  const v=S.v,cli=v.soloCliente,r=ruta();
   const nuevos=Math.max(0,v.chat.filter(m=>m.rol==='agente').length-S.vistosChat);
+  const pausa=S.reproducir?motivoPausa(v):'';
   el.cab.innerHTML=`<button class="menu" data-menu aria-label="Abrir menú" aria-expanded="${S.menu}">${icono('menu')}</button>
+    <span class="marca-cab"><img src="/sie/icono.svg" alt="">Centro SIE</span>
+    <div class="alterna" role="group" aria-label="Quién mira"><a href="${S.ultimaInterna}" ${cli?'':'aria-current="page"'}>Vista interna</a><a href="#/cliente" ${cli?'aria-current="page"':''}>Vista del cliente</a></div>
     <div class="reloj">${icono('reloj')}<span><strong>${fecha(v.hoy)}</strong> <small title="Fecha simulada">${dplus(v.d0,v.hoy)}</small></span>
       <button class="boton suave chico" data-avanzar="dia">+1 día</button>
-      ${v.soloCliente?'':`<button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button>`}</div>
+      ${cli?'':`<button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button>`}
+      <button class="boton chico ${S.reproducir?'':'suave'}" data-reproducir aria-pressed="${S.reproducir}" title="Avanza un día cada 12 segundos y se detiene si una persona debe decidir">${icono(S.reproducir?'pausa':'jugar')}${S.reproducir?'Pausar':'Reproducir'}</button>
+      ${pausa?`<small class="pausa">${esc(pausa)}</small>`:''}</div>
+    <span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
     <label class="campo-cab">Escenario<select data-escenario-sel>${Object.entries(v.escenarios).map(([k,e])=>`<option value="${k}" ${k===v.escenario?'selected':''}>${esc(e.corto||e.nombre)}</option>`).join('')}</select></label>
     <button class="boton suave chico" data-escenario="${v.escenario}">Reiniciar</button>
-    ${v.soloCliente?'':`<label class="campo-cab actuar ${S.ui.actuar?'forzado':''}">Actuar como<select data-actuar><option value="">Quien corresponde</option>${Object.entries(v.roles).filter(([k])=>k!=='sistema').map(([k,t])=>`<option value="${k}" ${k===S.ui.actuar?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}
+    ${cli?'':`<label class="campo-cab actuar ${S.ui.actuar?'forzado':''}">Actuar como<select data-actuar><option value="">Quien corresponde</option>${Object.entries(v.roles).filter(([k])=>k!=='sistema').map(([k,t])=>`<option value="${k}" ${k===S.ui.actuar?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}
     <button class="boton boton-chat" data-chat="${S.chatAbierto?'cerrar':'abrir'}" aria-expanded="${S.chatAbierto}">${icono('chat')}<span>Chat<span class="largo"> del cliente</span></span>${nuevos&&!S.chatAbierto?`<b class="contador">${nuevos}</b>`:''}</button>`;
+  void r;
 }
 
 function mensajeChat(m,ultimo){
@@ -120,7 +181,7 @@ function pintarChat(borrador){
   el.chat.hidden=!S.chatAbierto;
   document.body.classList.toggle('con-chat',S.chatAbierto);
   if(!S.chatAbierto||!S.v)return;
-  const v=S.v,previo=el.chat.querySelector('textarea')?.value;
+  const v=S.v,area0=el.chat.querySelector('textarea'),previo=area0?.value,enfocado=document.activeElement===area0&&!!area0,cursor=area0?.selectionStart;
   S.vistosChat=v.chat.filter(m=>m.rol==='agente').length;
   const lista=v.chat.length?v.chat.map((m,i)=>mensajeChat(m,i===v.chat.length-1&&!S.pendienteChat)).join(''):
     mensajeChat({rol:'agente',texto:'Hola, soy el asistente comercial. Dime qué leche necesitas, cuántas cajas y para qué día.',sugerencias:[v.escenarios[v.escenario].ejemplo]},true);
@@ -128,6 +189,7 @@ function pintarChat(borrador){
     <ol class="mensajes" aria-live="polite">${lista}${S.pendienteChat?`<li class="msg cliente"><div class="burbuja">${esc(S.pendienteChat)}</div></li><li class="msg agente"><div class="burbuja escribiendo" aria-label="Escribiendo"><i></i><i></i><i></i></div></li>`:''}</ol>
     <form data-forma="chat"><label class="oculto" for="mensaje">Mensaje del cliente</label><textarea id="mensaje" name="mensaje" rows="2" maxlength="600" placeholder="Escribe como Marcela, de La Alameda">${esc(typeof borrador==='string'?borrador:previo||'')}</textarea>
       <button class="boton" ${S.pendienteChat?'disabled':''} aria-label="Enviar">${icono('enviar')}</button></form>`;
+  if(enfocado){const n=el.chat.querySelector('textarea');n.focus();if(cursor!=null)n.setSelectionRange(cursor,cursor);}
   const ol=el.chat.querySelector('.mensajes');
   const ultimo=ol.querySelector('.msg.agente:last-of-type');
   ol.scrollTop=ultimo&&ultimo.offsetHeight>ol.clientHeight?ultimo.offsetTop-12:ol.scrollHeight;
@@ -140,7 +202,8 @@ function pintarContenido(){
   if(r.nombre==='cliente')html=v.soloCliente?V.portalCliente(v):'<p class="cargando">Cargando…</p>';
   else if(v.soloCliente)html='<p class="cargando">Cargando…</p>';
   else if(r.nombre==='agente')html=V.agente(v,ui,r.param);
-  else if(r.nombre==='decisiones')html=V.decisiones(v);
+  else if(r.nombre==='controles'||r.nombre==='decisiones')html=V.controles(v);
+  else if(r.nombre==='indicadores')html=V.indicadores(v,ui);
   else if(r.nombre==='bitacora')html=V.bitacora(v,ui);
   else if(r.nombre==='laboratorio')html=V.laboratorio(v,ui);
   else if(r.nombre==='guia')html=V.guia(v);
@@ -154,15 +217,12 @@ function pintarContenido(){
 
 function pintar(){
   if(!S.v)return;
+  document.body.classList.toggle('modo-cliente',!!S.v.soloCliente);
   pintarBarra();pintarChat();pintarCabecera();pintarContenido();
   document.body.classList.toggle('menu-abierto',S.menu);
 }
 
 // ---------- Hojas (decisiones y tareas) ----------
-const VERBOS={preparar:'Preparar',emitir_guia:'Emitir guía',despachar:'Despachar',confirmar_entrega:'Registrar prueba de entrega',facturar:'Emitir factura',cobrar:'Registrar cobro',conciliar:'Conciliar',
-  aceptar_alternativa:'Registrar la elección',responder_cambio:'Registrar la respuesta',enviar_solicitud:'Enviar al ERP',recotizar:'Emitir nueva cotización',cerrar_ot:'Cerrar la orden',registrar_produccion:'Registrar producción',
-  decidir_lote:'Registrar la decisión',proponer_compra:'Proponer la compra',recibir_compra:'Registrar recepción',factura_proveedor:'Registrar factura',pagar_proveedor:'Autorizar el pago',recibir_traslado:'Recibir el traslado'};
-
 const selectorRol=(def)=>`<label>Actuar como<select name="rol">${Object.entries(S.v.roles).filter(([k])=>k!=='sistema').map(([k,t])=>`<option value="${k}" ${k===quien(def)?'selected':''}>${esc(t)}${k===def?' (corresponde)':''}</option>`).join('')}</select></label>
   <p class="nota">Con otro rol puedes comprobar que el sistema lo bloquea y lo registra.</p>`;
 const contexto=caso=>{
@@ -181,6 +241,7 @@ function hojaDecision(id){
   const facturas=a.tipo==='ABONO'?S.v.cxc.filter(f=>f.saldo>0):[];
   abrirHoja(`<form data-hoja="decision" data-id="${a.id}">${marco(a.titulo,`
     <p class="hoja-detalle">${esc(a.detalle)}</p>
+    <p class="hoja-tipo">${a.esControl?`<span class="chip-control">${esc(a.control)}</span> Control: lo autoriza una persona`:'<span class="chip-atencion">Atención personal</span> No es un control: lo resuelve una persona'}</p>
     <dl class="hoja-datos"><div><dt>Decide</dt><dd>${esc(S.v.roles[a.rol])}</dd></div><div><dt>Lo propone</dt><dd>${a.agente} ${esc(agente?.nombre)}</dd></div><div><dt>Plazo</dt><dd>${fecha(a.plazo)}</dd></div><div><dt>Referencia</dt><dd>${a.id}${a.caso?`, ${a.caso}`:''}</dd></div></dl>
     <p class="regla"><strong>Regla:</strong> ${esc(a.regla)}</p>
     ${a.datos.length?`<h3>Datos usados</h3>${datosTabla(a.datos)}`:''}
@@ -198,25 +259,33 @@ const campo=c=>{
   return `<label>${esc(c.etiqueta)}<input name="${n}" data-tipo="${c.tipo}" ${c.tipo==='numero'?'type="number" step="any"':'type="text"'} value="${esc(c.valor??'')}"></label>`;
 };
 function hojaTarea(t){
-  if(!t)return avisar('Esa tarea ya no está pendiente.','aviso');
+  if(!t)return avisar('Ese dato ya no se espera.','aviso');
   const agente=S.v.agentes.find(x=>x.id===t.agente);
   S.tarea=t;
   abrirHoja(`<form data-hoja="tarea" novalidate>${marco(t.titulo,`
     <p class="hoja-detalle">${esc(t.detalle)}</p>
+    <p class="hoja-tipo"><span class="chip-externo">Dato externo</span> Llega de afuera: los agentes no pueden inventarlo</p>
     ${t.bloqueo?`<p class="bloqueo">${icono('bloquea')}<span><strong>Hoy no se puede:</strong> ${esc(t.bloqueo)} Si lo intentas, el control lo impide y queda registrado.</span></p>`:''}
-    <dl class="hoja-datos"><div><dt>Corresponde a</dt><dd>${esc(S.v.roles[t.rol])}</dd></div><div><dt>Agente</dt><dd>${t.agente} ${esc(agente?.nombre)}</dd></div>${t.caso?`<div><dt>Caso</dt><dd>${t.caso}</dd></div>`:''}</dl>
+    <dl class="hoja-datos"><div><dt>Lo aporta</dt><dd>${esc(S.v.roles[t.rol])}</dd></div><div><dt>Agente</dt><dd>${t.agente} ${esc(agente?.nombre)}</dd></div>${t.caso?`<div><dt>Caso</dt><dd>${t.caso}</dd></div>`:''}</dl>
     ${contexto(t.caso)}
     ${(t.campos||[]).map(campo).join('')}
-    ${selectorRol(t.rol)}`,`<button class="boton">${VERBOS[t.accion]||'Hacer'}</button>`)}</form>`);
+    ${selectorRol(t.rol)}`,`<button class="boton">${VERBOS[t.accion]||'Registrar'}</button>`)}</form>`);
   el.hoja.querySelector('button:not([data-cerrar]):not(.cerrar)').focus();
 }
-function tareaLote(id){
-  const pendiente=S.v.tareas.find(t=>t.accion==='decidir_lote'&&t.params.lote===id);
-  if(pendiente)return hojaTarea(pendiente);
+function hojaLote(id){
+  const control=S.v.aprobaciones.find(x=>x.tipo==='LOTE'&&x.ref===id);
+  if(control)return hojaDecision(control.id);
   const l=S.v.lotes.find(x=>x.id===id);
-  hojaTarea({accion:'decidir_lote',rol:'calidad',agente:'A5',titulo:`Decidir el lote ${id}`,detalle:`${l.cajas} cajas. Estado actual: ${l.estado.replaceAll('_',' ').toLowerCase()}.`,params:{lote:id},
-    campos:[{id:'decision',etiqueta:'Decisión',tipo:'lista',opciones:[{v:'RETENER',t:'Retener'},{v:'RECHAZAR',t:'Rechazar'},{v:'LIBERAR',t:'Liberar'}]},{id:'motivo',etiqueta:'Sustento',tipo:'texto',valor:''}]});
+  if(!l)return avisar('Ese lote ya no existe.','aviso');
+  abrirHoja(`<form data-hoja="lote" data-lote-id="${esc(id)}">${marco(`Decidir el lote ${id}`,`
+    <p class="hoja-detalle">${num0(l.cajas)} cajas, estado ${esc(l.estado.replaceAll('_',' ').toLowerCase())}, en ${esc(l.ubicacion||'—')}. ${l.espera?esc(l.espera)+'.':''}</p>
+    <p class="hoja-tipo"><span class="chip-control">C3</span> Control: lo autoriza el Jefe de Calidad</p>
+    <fieldset><legend>Decisión</legend>${[['RETENER','Retener: se bloquea hasta reevaluar'],['RECHAZAR','Rechazar: no se vende; Calidad define su destino'],['LIBERAR','Liberar: requiere resultados conformes']].map(([k,t],i)=>`<label class="opcion"><input type="radio" name="decision" value="${k}" ${i===0?'checked':''}><span>${t}</span></label>`).join('')}</fieldset>
+    <label>Sustento (queda en la bitácora)<textarea name="motivo" rows="2" maxlength="300" placeholder="Por qué decides esto"></textarea></label>
+    ${selectorRol('calidad')}`,'<button class="boton">Registrar decisión</button>')}</form>`);
+  el.hoja.querySelector('textarea').focus();
 }
+const num0=n=>Number(n||0).toLocaleString('en-US');
 function confirmar(titulo,texto,boton,alAceptar){
   S.alAceptar=alAceptar;
   abrirHoja(`<form data-hoja="confirmar">${marco(titulo,`<p class="hoja-detalle">${esc(texto)}</p>`,`<button class="boton">${esc(boton)}</button>`)}</form>`);
@@ -228,7 +297,7 @@ async function enviarHoja(form){
   let d;
   if(tipo==='decision'){
     d=await accionar('decidir',{aprobacion:form.dataset.id,decision:datos.get('decision'),motivo:String(datos.get('motivo')||''),factura:datos.get('factura')||undefined},datos.get('rol'));
-  }else{
+  }else if(tipo==='tarea'){
     const t=S.tarea,params={...t.params};
     for(const [k,v] of datos){
       if(!k.startsWith('c:'))continue;
@@ -237,6 +306,8 @@ async function enviarHoja(form){
       params[id]=def?.tipo==='numero'?Number(texto):texto;
     }
     d=await accionar(t.accion,params,datos.get('rol'));
+  }else{
+    d=await accionar('decidir_lote',{lote:form.dataset.loteId,decision:datos.get('decision'),motivo:String(datos.get('motivo')||'')},datos.get('rol'));
   }
   if(d.ok)cerrarHoja();
   else{const p=el.hoja.querySelector('.hoja-error');if(p)p.textContent=`${d.error}${d.regla?` Regla: ${d.regla}.`:''}`;}
@@ -247,10 +318,11 @@ const FORMAS={
   recotizar:['recotizar','ejecutivo',f=>({descuento:Number(f.descuento)})],
   cambiar_pago:['cambiar_pago','ejecutivo',f=>({pago:f.pago})],
   solicitar_cambio:['solicitar_cambio','ejecutivo',f=>({entrega:Number(f.entrega),fecha:f.fecha})],
-  parada:['parada','mantenimiento',f=>({activo:f.activo,fecha:f.fecha,horas:Number(f.horas),motivo:f.motivo})],
+  registrar_falla:['registrar_falla','mantenimiento',f=>({activo:f.activo,fecha:f.fecha,horas:Number(f.horas),motivo:f.motivo})],
   proponer_compra:['proponer_compra','compras',f=>({material:f.material,cantidad:Number(f.cantidad)})],
   conteo:['conteo','almacen',f=>({lote:f.lote,contado:f.contado===''?undefined:Number(f.contado)})],
-  abono_sin_identificar:['abono_sin_identificar','tesoreria',f=>({monto:Number(f.monto)})]
+  abono_sin_identificar:['abono_sin_identificar','tesoreria',f=>({monto:Number(f.monto)})],
+  factura_proveedor:['factura_proveedor','cxp',f=>({compra:f.compra,cantidad:Number(f.cantidad)})]
 };
 const filasBanco=t=>String(t).split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const [ref,fechaM,importe,tipo]=l.split(';').map(x=>x?.trim());return {ref,fecha:fechaM,importe:Number(importe),tipo:(tipo||'INGRESO').toUpperCase()};});
 async function laboratorio(nombre,f){
@@ -269,9 +341,9 @@ async function laboratorio(nombre,f){
 function reiniciar(escenario){
   const e=S.v.escenarios[escenario];
   confirmar(`Reiniciar: ${e.nombre}`,`${e.descripcion} Se borra la simulación actual de este navegador.`,'Reiniciar',async()=>{
-    S.ui={...S.ui,caso:null,etapa:'',genealogia:null,resumen:null,lab:{},filtroAgente:'',filtroNivel:'',filtroCaso:''};S.ultimo=null;S.vistosChat=0;
+    S.ui={...S.ui,caso:null,etapa:'',genealogia:null,resumen:null,lab:{},filtroAgente:'',filtroNivel:'',filtroCaso:''};S.ultimo=null;S.vistosChat=0;S.reproducir=false;S.diferida=null;
     const d=await accionar('reiniciar',{escenario},'ejecutivo',{mensaje:false});
-    if(d.ok){avisar(`Escenario «${e.nombre}» listo`,'bien');if(location.hash&&location.hash!=='#/'&&ruta().nombre!=='cliente')location.hash='#/';}
+    if(d.ok){avisar(`Escenario «${e.nombre}» listo`,'bien');if(location.hash&&location.hash!=='#/'&&ruta().nombre!=='cliente'){S.ultimaInterna='#/';location.hash='#/';}}
   });
 }
 
@@ -293,7 +365,6 @@ document.addEventListener('click',async e=>{
   if(d.cerrar!==undefined)return cerrarHoja();
   if(d.chat){S.chatAbierto=d.chat==='abrir';pintarChat();pintarCabecera();if(S.chatAbierto)el.chat.querySelector('textarea').focus();return;}
   if(d.decidir)return hojaDecision(d.decidir);
-  if(d.tarea)return hojaTarea(S.v.tareas.find(t=>t.id===d.tarea));
   if(d.avanzar)return accionar('avanzar',d.avanzar==='dia'?{dias:1}:{},'sistema',{mensaje:false}).then(r=>r.ok&&avisar(`Hoy es ${fecha(S.v.hoy)} (${dplus(S.v.d0,S.v.hoy)})`,'info'));
   if(d.ejemplo!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(S.v.escenarios[S.v.escenario].ejemplo);}
   if(d.decir!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(d.decir);}
@@ -309,7 +380,19 @@ document.addEventListener('click',async e=>{
     if(!r.ok)return avisar(r.error,'mal');
     S.ui.genealogia=r.resultado;pintarContenido();el.main.querySelector('.rastreo')?.scrollIntoView({behavior:'smooth',block:'start'});return;
   }
-  if(d.lote)return tareaLote(d.lote);
+  if(d.tarea)return hojaTarea(S.v.tareas.find(t=>t.id===d.tarea));
+  if(d.lote)return hojaLote(d.lote);
+  if(d.reproducir!==undefined){S.reproducir=!S.reproducir;pintarCabecera();return avisar(S.reproducir?'Reproduciendo: un día cada 12 segundos. Se detiene si una persona debe decidir.':'Reproducción en pausa.','info');}
+  if(d.cerrarOt)return accionar('cerrar_ot',{ot:d.cerrarOt},quien('mantenimiento'));
+  if(d.falla){
+    const forma=el.main.querySelector('#forma-falla');
+    if(forma){const sel=forma.querySelector('select[name=activo]');if(sel)sel.value=d.falla;forma.scrollIntoView({behavior:'smooth',block:'center'});forma.querySelector('input[name=motivo]')?.focus({preventScroll:true});}
+    return;
+  }
+  if(d.incidente){
+    const partes=d.incidente.split(':'),tipo=partes.pop(),n=Number(partes.pop()),caso=partes.join(':');
+    return accionar('incidente_ruta',{caso,entrega:n,tipo},quien('despacho'));
+  }
   if(d.resumen){
     S.ui.resumiendo=true;pintarContenido();
     const r=await pedir({accion:'resumen_ia',params:{caso:d.resumen},rol:'ejecutivo'});
@@ -356,11 +439,14 @@ document.addEventListener('pointermove',e=>{
 });
 
 window.addEventListener('hashchange',async()=>{
-  S.menu=false;S.ui.todo=false;S.ui.genealogia=ruta().param==='A5'?S.ui.genealogia:null;
+  S.menu=false;S.ui.todo=false;S.ui.genealogia=ruta().param==='A4'?S.ui.genealogia:null;
+  if(ruta().nombre!=='cliente')S.ultimaInterna=location.hash||'#/';
   if(!S.v||S.v.soloCliente!==(rolVista()==='cliente')){await cargar();}else pintar();
   window.scrollTo(0,0);el.main.focus({preventScroll:true});
 });
 
+if(ruta().nombre!=='cliente')S.ultimaInterna=location.hash||'#/';
 cargar().then(()=>{
+  animar(S,()=>setTimeout(sondear,900));
   if(window.matchMedia('(min-width: 1500px)').matches){S.chatAbierto=true;pintarChat();pintarCabecera();}
 });

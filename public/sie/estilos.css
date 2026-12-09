@@ -377,6 +377,211 @@ label input,label select,label textarea{font-size:14px;font-weight:400;color:var
 @keyframes subir{from{transform:translateY(12px);opacity:0}}
 .globo{position:fixed;z-index:80;background:var(--tinta);color:#fff;font-size:12.5px;padding:5px 10px;border-radius:7px;pointer-events:none;max-width:300px}
 
+/* ---------- Cabecera: interruptor de vista y tiempo real ---------- */
+.marca-cab{display:none;align-items:center;gap:8px;font:700 17px var(--titulos);color:var(--cobalto)}
+.marca-cab img{width:30px;height:30px;border-radius:8px}
+.alterna{display:inline-flex;background:var(--leche);border:1px solid var(--borde-2);border-radius:99px;padding:3px}
+.alterna a{padding:5px 14px;border-radius:99px;font-size:13.5px;font-weight:600;color:var(--gris);text-decoration:none;white-space:nowrap}
+.alterna a:hover{color:var(--cobalto)}
+.alterna a[aria-current=page]{background:var(--cobalto);color:#fff}
+.reloj{flex-wrap:wrap;margin-right:0}
+.pausa{color:var(--aviso-t);font-weight:600}
+.vivo{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--gris);margin-right:auto;white-space:nowrap}
+.vivo i{width:9px;height:9px;border-radius:50%;background:var(--bien);box-shadow:0 0 0 0 rgba(10,172,35,.5);animation:pulso 2s ease-out infinite}
+.vivo small{font-variant-numeric:tabular-nums}
+@keyframes pulso{70%{box-shadow:0 0 0 7px rgba(10,172,35,0)}100%{box-shadow:0 0 0 0 rgba(10,172,35,0)}}
+body.modo-cliente .marco{grid-template-columns:minmax(0,1fr)}
+body.modo-cliente .barra,body.modo-cliente .menu{display:none}
+body.modo-cliente .marca-cab{display:inline-flex}
+@media (min-width:1500px){body.modo-cliente.con-chat .marco{grid-template-columns:minmax(0,1fr) 380px}}
+
+/* ---------- Controles y atenciones ---------- */
+.chip-control,.chip-atencion,.chip-externo{display:inline-block;font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 7px;vertical-align:middle}
+.chip-control{background:var(--cobalto);color:#fff}
+.chip-atencion{background:#edf0f6;color:#475269}
+.chip-externo{background:#e4dcfb;color:#3b2a8a}
+.pendientes.externos li{border-left-color:#8c76e6}
+.pendientes.externos li.bloqueada{border-left-color:var(--borde-2)}
+.pendientes+.pendientes,.pendientes+.vacio{margin-top:2px}
+.hoja-tipo{font-size:13.5px;color:var(--gris);display:flex;gap:8px;align-items:center}
+.aviso-texto{color:var(--aviso-t);font-weight:700}
+.hacia{display:inline-flex;align-items:center;gap:4px;color:var(--gris)}
+.hacia .ico{width:14px;height:14px}
+.chip-destino{display:inline-block;font-size:11.5px;font-weight:700;background:#edf0f6;color:#475269;border-radius:6px;padding:1px 6px}
+.sin-control{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px}
+
+/* ---------- Panel de un agente ---------- */
+.contenido section.entrada,.contenido section.limites{background:var(--leche);border-style:dashed}
+.entradas{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.entradas li{display:grid;gap:1px;background:var(--nata);border:1px solid var(--borde);border-radius:9px;padding:8px 11px;font-size:13.5px}
+.entradas small{color:var(--gris)}
+.reglas{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13.8px}
+.reglas li{display:flex;gap:10px}
+.reglas b{flex:none;min-width:58px;font-size:12.5px;color:var(--azul-oscuro)}
+.cifras.chicas dd{font-size:23px}
+.cifras.tira{background:var(--nata);border:1px solid var(--borde);border-radius:14px;padding:16px 4px}
+.cifras.tira>div:first-child{border-left:0}
+.totales{font-size:14px;display:flex;gap:16px;flex-wrap:wrap;align-items:baseline}
+.totales span{color:var(--gris)}
+.stock-fila,.orden,.credito,.almacen{display:grid;gap:7px}
+.stock-fila+.stock-fila,.orden+.orden,.credito+.credito,.almacen+.almacen{margin-top:8px}
+.verif summary,.materiales summary,.asiento summary{cursor:pointer;color:var(--azul-oscuro);font-weight:600;font-size:13.5px}
+.verificaciones{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px;font-size:13.5px}
+.verificaciones li{display:flex;gap:8px;align-items:flex-start}
+.verificaciones .ico{margin-top:2px}
+.verificaciones .ok .ico{color:var(--bien-t)}
+.verificaciones .no .ico{color:var(--mal-t)}
+.controles{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13.8px}
+.controles li{display:flex;gap:8px;align-items:center}
+.controles .bien .ico{color:var(--bien-t)}
+.controles .mal .ico{color:var(--mal-t)}
+.sistemas{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sistemas li{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--borde);border-radius:10px;padding:8px 12px}
+.sistemas li span{display:flex;gap:10px;align-items:center}
+
+/* ---------- Orquestador ---------- */
+.deberes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.deberes li{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;border:1px solid var(--borde);border-radius:12px;padding:13px 14px;align-content:start}
+.deberes .ico{width:24px;height:24px;color:var(--azul);margin-top:1px}
+.deberes h3{margin-bottom:3px}
+.deberes p{font-size:13.5px;color:var(--gris)}
+.deberes strong{grid-column:2;font-size:13px;color:var(--cobalto)}
+.recorrido{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.recorrido>li{display:grid;grid-template-columns:34px 1fr;gap:12px;position:relative;padding-bottom:14px}
+.recorrido>li:not(:last-child)::before{content:'';position:absolute;left:16px;top:34px;bottom:0;width:3px;border-radius:3px;background:var(--borde-2)}
+.recorrido>li.listo:not(:last-child)::before{background:var(--azul)}
+.nodo-rec{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--nata);border:2px solid var(--borde-2);color:var(--gris)}
+.recorrido .listo .nodo-rec{background:var(--azul);border-color:var(--azul);color:#fff}
+.recorrido .actual .nodo-rec{background:var(--cobalto);border-color:var(--cobalto);color:#fff;box-shadow:0 0 0 5px rgba(31,95,214,.18)}
+.recorrido .alerta .nodo-rec{background:var(--aviso);border-color:var(--aviso);color:#2b1c00;box-shadow:0 0 0 5px rgba(251,179,21,.3)}
+.rec-titulo{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.rec-dueno{font-size:13px;color:var(--gris)}
+.rec-estado{margin-left:auto;font-size:12.5px;font-weight:650;color:var(--gris)}
+.recorrido .actual .rec-estado{color:var(--azul-oscuro)}
+.recorrido .alerta .rec-estado{color:var(--aviso-t)}
+.recorrido .listo .rec-estado{color:var(--bien-t)}
+.rec-detalle{font-size:13.8px;color:var(--gris);margin-top:2px}
+.rec-espera{display:flex;gap:7px;align-items:center;font-size:13.5px;color:var(--aviso-t);background:var(--aviso-f);border-radius:8px;padding:5px 10px;margin-top:6px;width:fit-content;max-width:100%}
+.rec-pasa{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--azul-oscuro);margin-top:5px}
+.traspasos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.traspasos li{display:grid;grid-template-columns:62px minmax(112px,auto) 1fr;gap:4px 12px;align-items:start;padding:8px 0;border-top:1px solid var(--borde);font-size:13.8px}
+.traspasos li:first-child{border-top:0}
+.traspasos time{font-variant-numeric:tabular-nums;color:var(--gris);font-size:12.5px;padding-top:2px}
+.traspasos .de-para{display:flex;gap:5px;align-items:center}
+.traspasos summary{cursor:pointer;font-weight:600}
+.traspasos details p{color:var(--gris);margin-top:4px}
+.traspasos .regla{color:var(--azul-oscuro)}
+.traspasos li.n-bloquea summary,.traspasos li.n-rechaza summary{color:var(--mal-t)}
+.traspasos li.n-alerta summary{color:var(--aviso-t)}
+
+/* ---------- Mantenimiento ---------- */
+.maquinas{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.maquina{border:1px solid var(--borde);border-left:5px solid var(--borde-2);border-radius:12px;padding:13px 14px;display:grid;gap:8px;align-content:start}
+.maquina.OPERANDO{border-left-color:var(--bien)}
+.maquina.EN_PREVENTIVO{border-left-color:var(--azul)}
+.maquina.EN_CORRECTIVO{border-left-color:var(--mal);background:#fffafa}
+.maquina header,.vehiculo header,.viaje>header{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.maq-detalle{font-size:13.5px;color:var(--gris)}
+.maq-condicion{display:grid;gap:4px}
+.maq-datos{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0}
+.maq-datos div{display:grid}
+.maq-datos dt{font-size:11.5px;color:var(--gris)}
+.maq-datos dd{margin:0;font:650 15px var(--titulos)}
+.maq-plan{font-size:13px}
+.maq-aviso{display:flex;gap:7px;align-items:flex-start;font-size:13px;background:var(--aviso-f);color:var(--aviso-t);border-radius:8px;padding:6px 9px}
+.maq-aviso.mal{background:var(--mal-f);color:var(--mal-t)}
+.calendario{border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:900px;width:100%}
+.calendario th,.calendario td{border-bottom:1px solid var(--borde);padding:6px 5px;text-align:center;vertical-align:top}
+.calendario thead th{font-weight:600;line-height:1.2}
+.calendario thead small{display:block}
+.calendario tbody th{text-align:left;white-space:nowrap;padding-right:12px;font-weight:650}
+.calendario .hoy{background:var(--azul-suave)}
+.calendario td{display:table-cell}
+.calendario td>span{display:block;margin:2px 0}
+.cal-orden{background:var(--s1);color:#fff;border-radius:5px;padding:2px 4px;font-weight:650}
+.cal-orden.hecho{background:#9db3df}
+.cal-ot{border-radius:5px;padding:2px 4px;font-weight:650}
+.cal-ot.prev{background:#e4dcfb;color:#3b2a8a}
+.cal-ot.corr{background:var(--mal-f);color:var(--mal-t)}
+.leyenda i.cal-orden,.leyenda i.cal-ot{display:inline-block;width:14px;height:10px;padding:0;vertical-align:baseline}
+.leyenda i.cal-ot.prev{background:#cdbff5}
+
+/* ---------- Almacén y calidad ---------- */
+.etiqueta-lote{font-variant-numeric:tabular-nums;white-space:nowrap}
+code{font:600 12.5px ui-monospace,Consolas,monospace;background:#edf0f6;border-radius:5px;padding:1px 5px}
+
+/* ---------- Transporte ---------- */
+.mapa-y-viajes{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr);gap:18px;align-items:start}
+.mapa{width:100%;height:auto;display:block;border-radius:12px}
+.mapa-fondo{fill:#eef3fb}
+.mapa-grilla path{stroke:#dbe4f4;stroke-width:1}
+.ruta-mapa{stroke:#9db3df;stroke-width:3;stroke-dasharray:7 6;stroke-linecap:round;stroke-linejoin:round}
+.ruta-mapa.principal{stroke:#7f9ad2}
+.ruta-mapa.en-uso{stroke:var(--azul);stroke-dasharray:none;stroke-width:4}
+.ruta-mapa.recorrido{stroke:var(--cobalto);stroke-dasharray:none;stroke-width:5}
+.planta-mapa rect{fill:var(--cobalto)}
+.planta-mapa text,.cliente-mapa text{font:650 12px var(--texto);fill:var(--tinta);paint-order:stroke;stroke:#eef3fb;stroke-width:4px}
+.cliente-mapa circle{fill:#fff;stroke:var(--azul);stroke-width:3}
+.cliente-mapa.activo circle{fill:var(--azul)}
+.camion-mapa circle{fill:var(--aviso);stroke:var(--cobalto);stroke-width:2.5}
+.camion-mapa path{fill:var(--cobalto)}
+.camion-mapa text{font:700 11px var(--texto);fill:var(--cobalto);paint-order:stroke;stroke:#eef3fb;stroke-width:4px}
+.mapa-nota{font:500 10.5px var(--texto);fill:#6d7a95}
+.l-ruta,.l-camion{display:inline-block;width:18px;height:0;border-top:3px dashed #9db3df;vertical-align:middle}
+.l-ruta.en-uso{border-top:4px solid var(--azul)}
+.l-camion{width:12px;height:12px;border:2px solid var(--cobalto);background:var(--aviso);border-radius:50%}
+.viajes{display:grid;gap:12px}
+.viaje{border:1px solid var(--borde-2);border-radius:12px;padding:13px 15px;display:grid;gap:9px}
+.viaje h3 small{display:block}
+.viaje-cliente{font-size:13.5px;color:var(--gris)}
+.avance{height:9px;border-radius:99px;background:var(--azul-suave);overflow:hidden}
+.avance>span{display:block;height:100%;background:var(--azul);border-radius:99px;transition:width .3s linear}
+.avance.grande{height:14px}
+.viaje-tiempos{display:flex;gap:10px;align-items:baseline;font-size:13.5px;color:var(--gris)}
+.viaje-tiempos strong{font:700 20px var(--titulos);color:var(--tinta);font-variant-numeric:tabular-nums}
+.viaje-datos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 10px;margin:0}
+.viaje-datos dt{font-size:11.5px;color:var(--gris)}
+.viaje-datos dd{margin:0;font:650 14px var(--texto);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.viaje-datos.sensores{background:var(--leche);border-radius:9px;padding:8px 10px}
+.incidentes{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13px;color:var(--aviso-t)}
+.incidentes li{display:flex;gap:7px;align-items:flex-start;background:var(--aviso-f);border-radius:8px;padding:5px 9px}
+.acciones{display:flex;flex-wrap:wrap;gap:8px}
+.flota{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.vehiculo{border:1px solid var(--borde);border-radius:12px;padding:13px 14px;display:grid;gap:8px;align-content:start}
+.vehiculo.ASIGNADO,.vehiculo.EN_RUTA{border-left:5px solid var(--azul)}
+.vehiculo.LIBRE{border-left:5px solid var(--bien)}
+.vehiculo-carga{display:grid;gap:4px;font-size:13.5px}
+.vehiculo-carga small{display:block}
+.viajes-mini{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.viajes-mini li{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;font-size:13.5px}
+.viajes-mini .avance{grid-column:1/-1;order:3}
+.viajes-mini b{font-variant-numeric:tabular-nums}
+.viajes-mini small{grid-column:1/-1;order:4}
+
+/* ---------- Vista del cliente ---------- */
+.cliente-cab .agente-codigo{background:var(--azul);color:#fff}
+.pedido-cliente h2{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pasos-cliente{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.pasos-cliente li{display:grid;justify-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--gris);text-align:center;position:relative}
+.pasos-cliente li::before{content:'';position:absolute;top:13px;left:-50%;width:100%;height:3px;background:var(--borde-2);z-index:0}
+.pasos-cliente li:first-child::before{display:none}
+.pasos-cliente li.hecho::before,.pasos-cliente li.actual::before{background:var(--azul)}
+.pasos-cliente li span{position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--nata);border:2px solid var(--borde-2);font-size:12.5px}
+.pasos-cliente li.hecho span{background:var(--azul);border-color:var(--azul);color:#fff}
+.pasos-cliente li.actual span{border-color:var(--azul);color:var(--azul-oscuro);box-shadow:0 0 0 4px rgba(31,95,214,.18)}
+.pasos-cliente li.actual,.pasos-cliente li.hecho{color:var(--tinta)}
+.entregas-cliente{display:grid;gap:10px}
+.entrega-cliente{border:1px solid var(--borde-2);border-radius:12px;padding:13px 15px;display:grid;gap:8px}
+.entrega-cliente.detenida{border-style:dashed}
+.entrega-cliente>header{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.seguimiento{display:grid;gap:7px}
+.seg-linea{font-size:15px}
+.seg-detalle{font-size:13.5px;color:var(--gris)}
+.comprobantes ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.comprobantes li{display:flex;gap:9px;align-items:flex-start;font-size:14px}
+.comprobantes li .ico{color:var(--bien-t);margin-top:2px}
+.comprobantes small{display:block}
+
 /* ---------- Pantallas medianas y móviles ---------- */
 @media (max-width:1180px){
   .linea{grid-template-columns:1fr;gap:2px}
@@ -388,7 +593,7 @@ label input,label select,label textarea{font-size:14px;font-weight:400;color:var
   .paso button{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:12px;text-align:left;padding:3px 6px 3px 4px}
   .paso-nombre{font-size:14px}
   .nodo{position:relative;z-index:1}
-  .dos,.permisos,.rastreo-cols{grid-template-columns:minmax(0,1fr)}
+  .dos,.permisos,.rastreo-cols,.mapa-y-viajes{grid-template-columns:minmax(0,1fr)}
 }
 @media (min-width:761px) and (max-width:1180px){
   .linea{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(6,auto);grid-auto-flow:column;column-gap:24px}
@@ -399,6 +604,7 @@ label input,label select,label textarea{font-size:14px;font-weight:400;color:var
   .barra{position:fixed;left:0;top:0;bottom:0;height:auto;width:262px;z-index:40;transform:translateX(-102%);transition:transform .2s;visibility:hidden}
   body.menu-abierto .barra{transform:none;visibility:visible;box-shadow:20px 0 60px rgba(10,26,70,.35)}
   .menu{display:inline-flex}
+  body.modo-cliente .menu{display:none}
   .cabecera{padding:8px 14px;position:static}
   .contenido{padding:14px 12px 28px;gap:14px}
 }
@@ -406,7 +612,14 @@ label input,label select,label textarea{font-size:14px;font-weight:400;color:var
   h1{font-size:24px}
   .contenido section{padding:16px 14px}
   .contenido section.tablero{padding:18px 14px}
-  .reloj{width:calc(100% - 52px)}
+  .reloj{width:100%}
+  .alterna{order:-1;flex:1 1 auto}
+  .alterna a{flex:1;text-align:center;padding:5px 8px}
+  .maq-datos,.viaje-datos{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .traspasos li{grid-template-columns:54px 1fr}
+  .traspasos details{grid-column:1/-1}
+  .pasos-cliente{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}
+  .pasos-cliente li::before{display:none}
   .campo-cab{flex:1 1 140px;display:grid;gap:2px;font-size:12px}
   .campo-cab select{max-width:none;width:100%}
   .cifras{grid-template-columns:repeat(2,minmax(0,1fr))}

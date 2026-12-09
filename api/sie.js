@@ -1,6 +1,7 @@
 // API del Centro de Operaciones SIE. Una sola función: lectura de la vista, acciones, chat y laboratorios.
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
-import {estadoInicial,ESCENARIOS} from '../lib/sie/maestro.js';
+import {ESCENARIOS} from '../lib/sie/maestro.js';
+import {nuevaSesion,tick} from '../lib/sie/orquestador.js';
 import {ejecutar} from '../lib/sie/motor.js';
 import {ROLES} from '../lib/sie/base.js';
 import {conSesion} from '../lib/sie/persistencia.js';
@@ -42,7 +43,12 @@ export default async function handler(req,res){
     if(typeof sesion!=='string'||!UUID.test(sesion))falla('Sesión ausente o inválida. Recarga la página.',400);
     if(req.method==='GET'){
       const rol=rolValido(req.query?.rol||new URL(req.url,'http://x').searchParams.get('rol'));
-      const salida=await conSesion(sesion,s=>({salida:vista(s,rol)}));
+      // Cada consulta es también el «reloj» del tiempo real: si un camión ya llegó a destino, el TMS registra la entrega y se guarda.
+      const salida=await conSesion(sesion,s=>{
+        const ahora=Date.now(),copia=structuredClone(s);
+        if(tick(copia,ahora)){avisarCliente(s,copia);return {estado:copia,salida:vista(copia,rol,{ahora})};}
+        return {salida:vista(s,rol,{ahora})};
+      });
       return respuesta(res,200,{ok:true,vista:salida});
     }
     const cuerpo=typeof req.body==='string'?JSON.parse(req.body||'{}'):req.body||{};
@@ -52,7 +58,7 @@ export default async function handler(req,res){
 
     if(accion==='reiniciar'){
       const escenario=ESCENARIOS[params.escenario]?params.escenario:'faltante';
-      const salida=await conSesion(sesion,()=>{const s=estadoInicial(escenario);return {estado:s,salida:vista(s,rol)};});
+      const salida=await conSesion(sesion,()=>{const s=nuevaSesion(escenario);return {estado:s,salida:vista(s,rol)};});
       return respuesta(res,200,{ok:true,vista:salida});
     }
     if(accion==='chat'){

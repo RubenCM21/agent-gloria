@@ -1,4 +1,5 @@
 // Recorrido completo del documento de definición: 300 cajas pedidas con 200 disponibles.
+// Casi todo lo hacen los agentes solos; las personas solo aparecen en los controles y para aportar datos externos.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mundo,PEDIDO_300} from './sie_mundo.mjs';
@@ -15,6 +16,16 @@ test('A2: disponible 200 = 260 físico − 40 reservado − 20 en inspección; c
   assert.equal(c.nominal-c.comprometido,450);
 });
 
+test('La capacidad también depende de los materiales: la orden de D+7 solo tiene envases para lo que llega en la compra',()=>{
+  const w=mundo();
+  const p=w.s.plan.find(x=>x.id==='OP-UHT-1222');
+  const c=capacidad(w.s,p);
+  // La compra automática trae 12 000 envases antes de esa orden: alcanzan para 1 016 cajas (200 + 12 000 = 12 200 ÷ 12).
+  assert.equal(c.porMaterial,1016);
+  assert.equal(c.libre,16);
+  assert.equal(w.s.compras.length,1);
+});
+
 test('Recorrido 300/200 completo con las cifras del documento',()=>{
   const w=mundo();
   w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
@@ -25,11 +36,12 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.deepEqual([c.cotizacion.subtotal,c.cotizacion.igv,c.cotizacion.total],[16560,2980.8,19540.8]);
   assert.deepEqual(c.opciones.map(o=>o.tipo),['PARCIAL','COMPLETA_DESPUES','SOLO_STOCK']);
   assert.deepEqual(c.opciones[0].entregas.map(e=>[e.fecha,e.lineas[0].cajas]),[[w.d(3),200],[w.d(6),100]]);
+  // Planeamiento valida por regla: cada alternativa trae las verificaciones que la sostienen y no hay decisión de PROMESA.
+  assert.ok(c.opciones.every(o=>o.aprobada&&o.verificaciones.length&&o.verificaciones.every(v=>v.ok)));
+  assert.equal(w.pendiente('PROMESA'),undefined);
 
   w.falla('decidir',{aprobacion:w.pendiente('DESCUENTO').id,decision:'APROBAR',motivo:'Cliente frecuente'},'ejecutivo',/Solo Jefatura/);
   w.decidir('DESCUENTO','APROBAR','Volumen y cliente frecuente');
-  w.falla('aceptar_alternativa',{opcion:'A'},'cliente',/Planeamiento/);
-  w.decidir('PROMESA','APROBAR','Stock liberado y capacidad confirmada');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
 
   let r=w.hacer('enviar_solicitud',{},'cliente');
@@ -47,60 +59,66 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   const repetida=w.hacer('enviar_solicitud',{},'cliente');
   assert.match(repetida.resultado.causa,/ya existe/);
 
-  // Compra paralela de envases
-  const m=mrp(w.s).find(x=>x.id==='MAT-ENV-UHT');
-  assert.equal(m.sugerido,12000);
-  w.hacer('proponer_compra',{material:'MAT-ENV-UHT',cantidad:12000},'compras');
-  w.decidir('OC','APROBAR','Bajo punto de reorden');
-  assert.equal(w.s.compras[0].subtotal,4800);
+  // Abastecimiento: la compra de envases salió sola (4 800 está dentro del límite delegado) y no hay nada que autorizar.
+  const oc=w.s.compras[0];
+  assert.deepEqual([oc.id,oc.estado,oc.subtotal],['OC-001','ENVIADA',4800]);
+  assert.equal(w.pendiente('EXCESO'),undefined);
+  assert.equal(mrp(w.s).find(x=>x.id==='MAT-ENV-UHT').sugerido,0);
 
-  // D+2: mantenimiento, calidad y producción
+  // D+2: el preventivo se ejecuta en su ventana, la orden se produce sola y el lote nuevo entra en inspección.
   w.hasta(w.d(2));
-  w.falla('registrar_produccion',{plan:'OP-UHT-1217'},'produccion',/OT-UHT-014/);
-  w.hacer('cerrar_ot',{ot:'OT-UHT-014'},'mantenimiento');
-  w.decidir('REINICIO','APROBAR','Sellado verificado');
-  w.hacer('registrar_produccion',{plan:'OP-UHT-1217'},'produccion');
-  assert.equal(w.s.lotes.find(l=>l.id==='LT-UHT-1217').cajas,900);
+  assert.equal(w.s.ordenesTrabajo.find(o=>o.id==='OT-UHT-014').estado,'CERRADA');
+  assert.equal(w.s.plan.find(p=>p.id==='OP-UHT-1217').estado,'TERMINADO');
+  const lote=w.lote('LT-UHT-1217');
+  assert.deepEqual([lote.cajas,lote.estado,lote.ubicacion],[900,'EN_INSPECCION','Q-INSP']);
   w.falla('decidir_lote',{lote:'LT-UHT-1217',decision:'LIBERAR'},'calidad',/tarda 3 días/);
+  // El lote que ya estaba en inspección llegó a sus resultados: Calidad lo decide y el WMS lo pasa a disponible.
+  assert.equal(w.lote('LT-UHT-1113').estado,'EN_INSPECCION');
+  w.decidirRef('LOTE','LT-UHT-1113','LIBERAR','Resultados conformes');
+  assert.deepEqual([w.lote('LT-UHT-1113').estado,w.lote('LT-UHT-1113').ubicacion===w.lote('LT-UHT-1113').ubicacion&&w.lote('LT-UHT-1113').ubicacion.startsWith('H-')],['LIBERADO',true]);
+  assert.deepEqual(w.lote('LT-UHT-1113').historial.map(h=>h.estado),['EN_INSPECCION','LIBERADO']);
 
-  // D+3: primera entrega
+  // D+3: la entrega 1 se preparó, se emitió la guía y salió sola el día comprometido.
   w.hasta(w.d(3));
-  w.falla('despachar',{entrega:1},'despacho',/sin guía/);
-  w.hacer('preparar',{entrega:1},'almacen');
-  w.hacer('emitir_guia',{entrega:1},'despacho');
-  let e1=w.caso().entregas[0];
+  let e1=w.entrega(1);
+  assert.equal(e1.estado,'EN_RUTA');
   assert.deepEqual([e1.guia.kg,e1.guia.m3,e1.guia.vehiculo,e1.guia.uso.peso],[2600,3.6,'VEH-01',86.7]);
-  w.hacer('despachar',{entrega:1},'despacho');
+  assert.equal(e1.guia.ruta.nombre,'Carretera Central');
+  assert.ok(e1.viaje.tramos.length===1);
   w.falla('facturar',{entrega:1},'facturacion',/prueba de entrega/);
-  w.hacer('confirmar_entrega',{entrega:1,receptor:'Almacén La Alameda'},'despacho');
-  w.hacer('facturar',{entrega:1},'facturacion');
-  const f1=w.s.cxc.at(-1);
+
+  // Al cerrar el día el camión llega, se firma el acta y se factura.
+  w.hasta(w.d(4));
+  e1=w.entrega(1);
+  assert.equal(e1.estado,'ENTREGADA');
+  assert.equal(e1.pod.fecha,w.d(3));
+  assert.ok(e1.pod.firma&&e1.pod.hora);
+  const f1=w.s.cxc.find(f=>f.entrega===1);
   assert.deepEqual([f1.subtotal,f1.igv,f1.total,f1.vence],[11040,1987.2,13027.2,w.d(33)]);
 
-  // D+4 recepción parcial del proveedor, D+5 factura que no coincide
-  w.hasta(w.d(4));
-  w.hacer('recibir_compra',{compra:'OC-001',recibido:11500,aceptado:11500},'almacen');
+  // D+4: el proveedor entrega solo 11 500 envases (aviso del guion): la recepción queda parcial.
+  assert.equal(w.s.compras[0].estado,'PARCIAL');
+  assert.equal(w.s.compras[0].aceptada,11500);
   w.hasta(w.d(5));
+  // D+5: factura del proveedor por 12 000 con solo 11 500 recibidos: el cotejo la bloquea y pide el control PAGO.
   w.hacer('factura_proveedor',{compra:'OC-001',cantidad:12000},'cxp');
-  let oc=w.s.compras[0];
-  assert.equal(oc.factura.estado,'BLOQUEADA');
-  assert.equal(oc.factura.diferencias[0].monto,200);
-  w.falla('pagar_proveedor',{compra:'OC-001'},'tesoreria',/cotejada y aprobada/);
-  w.hacer('factura_proveedor',{compra:'OC-001',cantidad:11500},'cxp');
-  assert.equal(w.s.compras[0].factura.base,4600);
-  w.decidir('FACTURA_PROV','APROBAR','Coincide con orden y recepción');
-  w.hacer('pagar_proveedor',{compra:'OC-001'},'tesoreria');
-  w.hacer('decidir_lote',{lote:'LT-UHT-1217',decision:'LIBERAR',motivo:'Resultados conformes'},'calidad');
+  let compra=w.s.compras[0];
+  assert.equal(compra.factura.estado,'BLOQUEADA');
+  assert.equal(compra.factura.diferencias[0].monto,200);
+  w.falla('pagar_proveedor',{compra:'OC-001'},'tesoreria',/cotejada/);
+  w.decidir('PAGO','PAGAR_RECIBIDO','Se paga solo lo recibido');
+  compra=w.s.compras[0];
+  assert.deepEqual([compra.factura.estado,compra.factura.base],['APROBADA',4600]);
+  // Calidad libera el lote de producción: la entrega 2 se prepara sola.
+  w.decidirRef('LOTE','LT-UHT-1217','LIBERAR','Resultados conformes');
+  assert.equal(w.entrega(2).estado,'GUIA');
 
-  // D+6: segunda entrega
+  // D+6: segunda entrega.
   w.hasta(w.d(6));
-  w.hacer('preparar',{entrega:2},'almacen');
-  w.hacer('emitir_guia',{entrega:2},'despacho');
-  assert.equal(w.caso().entregas[1].guia.kg,1300);
-  w.hacer('despachar',{entrega:2},'despacho');
-  w.hacer('confirmar_entrega',{entrega:2,receptor:'Almacén La Alameda'},'despacho');
-  w.hacer('facturar',{entrega:2},'facturacion');
-  const f2=w.s.cxc.at(-1);
+  assert.equal(w.entrega(2).estado,'EN_RUTA');
+  assert.equal(w.entrega(2).guia.kg,1300);
+  w.hasta(w.d(7));
+  const f2=w.s.cxc.find(f=>f.entrega===2);
   assert.deepEqual([f2.subtotal,f2.igv,f2.total,f2.vence],[5520,993.6,6513.6,w.d(36)]);
 
   const m2=cumplimiento(w.s,w.caso());
@@ -108,24 +126,27 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.equal(m2.solicitud.estado,'INCUMPLIDO');
   assert.equal(m2.solicitud.partes[0].entregadas_a_tiempo,200);
 
-  // Cobro parcial y mora
+  // El pago al proveedor sale solo en su vencimiento (15 días después de la factura).
+  w.hasta(w.d(20));
+  assert.equal(w.s.compras[0].factura.estado,'PAGADA');
+  assert.ok(w.s.movimientos.some(m=>m.tipo==='EGRESO'&&m.doc===compra.factura.id));
+
+  // Cobro parcial y mora; la conciliación se hace sola.
   w.hasta(w.d(36));
   w.hacer('cobrar',{factura:f2.id,monto:6000,referencia:'OP-COBRO-2'},'tesoreria');
   w.hasta(w.d(37));
   const saldo=w.s.cxc.find(f=>f.id===f2.id);
   assert.deepEqual([saldo.saldo,saldo.estado],[513.6,'VENCIDA']);
-  w.hacer('conciliar',{},'tesoreria');
   assert.equal(w.s.conciliaciones.at(-1).control,0);
   assert.equal(w.caso().estado,'ABIERTO','Con saldo no se cierra el caso');
   w.hacer('cobrar',{factura:f1.id,monto:13027.2,referencia:'OP-COBRO-1'},'tesoreria');
   w.hacer('cobrar',{factura:f2.id,monto:513.6,referencia:'OP-COBRO-3'},'tesoreria');
-  w.hacer('conciliar',{},'tesoreria');
   assert.equal(w.caso().estado,'CERRADO');
   assert.ok(etapas(w.s,w.caso()).every(x=>x.estado==='listo'),JSON.stringify(etapas(w.s,w.caso()).filter(x=>x.estado!=='listo')));
   assert.ok(w.s.eventos.every(e=>e.titulo&&e.agente&&e.fecha),'Todo evento queda identificado');
 });
 
-test('Caso normal: 100 cajas se confirman sin decisiones extra',()=>{
+test('Caso normal: 100 cajas se confirman sin decisiones extra y sin tocar nada hasta el cobro',()=>{
   const w=mundo('normal');
   w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:100}],fecha:w.d(3),pago:'CREDITO'},'cliente');
   assert.equal(w.caso().cotizacion.estado,'VIGENTE');
@@ -133,13 +154,14 @@ test('Caso normal: 100 cajas se confirman sin decisiones extra',()=>{
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   const r=w.hacer('enviar_solicitud',{},'cliente');
   assert.equal(r.resultado.codigo,'ACEPTADA',r.resultado.causa);
-  w.hasta(w.d(3));
-  for(const [a,rol] of [['preparar','almacen'],['emitir_guia','despacho'],['despachar','despacho']])w.hacer(a,{entrega:1},rol);
-  w.hacer('confirmar_entrega',{entrega:1,receptor:'Recepción'},'despacho');
-  w.hacer('facturar',{entrega:1},'facturacion');
-  const f=w.s.cxc.at(-1);
+  // Sin intervención de nadie: prepara, emite la guía y despacha el día comprometido; al cerrar el día llega y se factura.
+  w.hasta(w.d(4));
+  assert.equal(w.entrega(1).estado,'ENTREGADA');
+  const f=w.s.cxc.find(x=>x.entrega===1);
+  assert.ok(f,'La factura sale sola con la prueba de entrega');
+  // Lo único pendiente son los lotes de otros productos que Calidad aún debe decidir; este pedido no esperó a nadie.
+  assert.ok(w.s.aprobaciones.filter(a=>a.estado==='PENDIENTE').every(a=>a.tipo==='LOTE'),'Solo Calidad tiene decisiones pendientes');
   w.hacer('cobrar',{factura:f.id,monto:f.total},'tesoreria');
-  w.hacer('conciliar',{},'tesoreria');
   assert.equal(w.caso().estado,'CERRADO');
   assert.equal(cumplimiento(w.s,w.caso()).solicitud.estado,'CUMPLIDO');
 });
