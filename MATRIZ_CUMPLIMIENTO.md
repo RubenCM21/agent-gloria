@@ -1,0 +1,66 @@
+# Matriz de cumplimiento — Centro SIE (GE703, Grupo 6, Gloria)
+
+Frente a `Especificacion_Maestra_SIE_Gloria_para_Claude.md`, §19. Estado según el código y las pruebas que existen hoy; **Cumple** solo si hay una prueba automática o de navegador que lo demuestra. «Parcial» y «No cumple» se explican en la última columna.
+
+Resultado de la última corrida: `npm test` → 342 pruebas, 0 fallas; `npm run check` → sintaxis correcta en todos los archivos. Navegador (Playwright + Chrome con WebGL por software): `tests/ui/wms_tms_navegador.py` y `tests/ui/simulacion_documentos_navegador.py`, sin errores de consola.
+
+| ID | Requisito | Archivos | Estado | Prueba / límite |
+|---|---|---|---|---|
+| P01 | Estado inicial 820 cajas, seis lotes, sin transacciones; fecha Lima y reloj pausado | `lib/sie/maestro.js`, `orquestador.js` | Parcial | `sie_contabilidad` (apertura sin ventas ni deudas) y comprobación de 6 lotes / 820 cajas. El reloj parte pausado pero en la fecha fija del escenario (D0 = 15/12/2026), no en la hora real de Lima. |
+| P02 | «300 cajas de leche entera» → UHT; carrito editable; sin Markdown crudo | `conversacion.js`, `lib/ai.js` | Cumple | Pruebas heredadas `conversacion_natural`, `dialogo`, `casos_completos_chat`. |
+| P03 | Tres intenciones en una frase sin perder datos | `conversacion.js` | Cumple | `lenguaje_informal`, `reglas_flexibles`, `memoria_conversacion`. |
+| P04 | Descuentos 5/10 %, margen por SKU, volumen, contraoferta de Jefatura | `comercial.js` | Parcial | `sie_excepciones` («Descuento: fuera de política se rechaza…»), `negociacion`. Los factores de volumen no tienen prueba propia. |
+| P05 | Regresión Alameda S/ 29 056,32 | — | Parcial | No hay prueba con esa cifra. El caso de referencia del Centro SIE (300 cajas, 8 %) da S/ 19 540,80 y está probado en `sie_recorrido`. |
+| P06 | Crédito automático; exceso → abono/contado; pago no verificado no habilita | `comercial.js`, `finanzas.js` | Cumple | `sie_excepciones` (crédito excedido, abono pendiente, ABONO sin identificar). |
+| P07 | 100 UHT con stock; 300 con faltante; 20 en inspección solo condicional | `planta.js`, `base.js` | Cumple | `sie_recorrido` («disponible 200 = 260 − 40 − 20»), `sie_excepciones`. |
+| P08 | Pedido grande exige CTP sin promesa inventada | `planta.js` | Cumple | `sie_recorrido` (capacidad 150 libre; materiales limitan la orden). |
+| P09 | OP parcialmente comprometida; sin doble asignación | `planta.js` | Parcial | Cubierto por el recorrido 300/200; no hay prueba con varias OP y varios pedidos a la vez. |
+| P10 | Cotización no reserva; confirmación atómica e idempotente | `motor.js` | Cumple | `sie_excepciones` («Cotización vencida…», «Evento duplicado… no se procesa dos veces»). |
+| P11 | Dos clientes compiten por stock/crédito | — | No cumple | Un solo cliente demostrativo; no hay prueba de competencia entre dos. |
+| P12 | Horarios 09–10 y 09:30–10:45 validados con recurso real | `logistica.js` | Parcial | Se valida fecha (domingo, feriado, mismo día) y ventana básica; no se interpretan rangos libres con descarga y dirección. |
+| P13 | Otro camión/conductor, consolidación, transporte temporal con costos | `logistica.js` | No cumple | Flota propia fija; no hay contratación temporal ni consolidación. |
+| P14 | OP respeta máquinas, personal, materiales, mantenimiento, cuarentena | `planta.js`, `mantenimiento.js` | Parcial | Máquinas, materiales y paradas sí; personal y capacidad de cuarentena no. |
+| P15 | Plan diario sin producir de más ni ventas artificiales | `planta.js` | Cumple | Las ventas simuladas están desactivadas por defecto; el plan no crea pedidos. |
+| P16 | Falla durante OP conserva producido y replanifica | `planta.js`, `mantenimiento.js` | Cumple | `sie_excepciones` (falla correctiva, primer lote reforzado), `sie_simulador`. |
+| P17 | Reparación sin evidencia no reanuda | `mantenimiento.js` | Parcial | La orden se cierra por el técnico; la liberación sanitaria no se modela aparte. |
+| P18 | Faltante de insumos → MRP y proveedor alterno | `abastecimiento.js` | Parcial | MRP y compra con límite delegado probados; proveedor alterno y tanques no. |
+| P19 | Lote en cuarentena hasta liberar; no vender antes | `calidad.js`, `wms.js` | Cumple | `sie_wms` (producción a inspección, liberar sube al rack), `sie_excepciones`. |
+| P20 | Rechazo parcial/total activa trazabilidad y replanifica | `calidad.js` | Cumple | `sie_excepciones` (rechazo, retención con reasignación de cobertura). |
+| P21 | WMS 3D con HU, lote, posición y cantidad; movimiento por pasillos | `wms.js`, `public/sie/wms3d.js` | Cumple | `sie_wms` (5 pruebas) + `wms_tms_navegador.py`. |
+| P22 | Picking parcial, FEFO, vida útil; falla de montacargas replanifica | `wms.js` | Parcial | FEFO y picking parcial probados; la competencia entre tareas por equipo y la falla de montacargas no. |
+| P23 | Packing/staging/carga por tiempo y recursos; salida a tránsito | `wms.js`, `logistica.js` | Parcial | Salida con guía y tránsito probados en `sie_wms`; las etapas de packing/staging no se miden con recursos. |
+| P24 | Capacidad de ubicación/muelle/vehículo; pallets, volumen, peso, frío | `wms.js`, `logistica.js` | Parcial | Capacidad de ubicación y carga por peso/frío probadas (`sie_excepciones`, tres productos); muelles no. |
+| P25 | Ruta sobre red vial, marcador progresivo; bloqueo recalcula ETA | `maestro.js`, `logistica.js`, `public/sie/tms3d.js` | Parcial | Marcador progresivo y recalculo de ETA probados. **La red vial es sintética** hasta correr `scripts/importar-red-vial.mjs` con internet. |
+| P26 | Accidente y falla simultáneos no detienen lo independiente | `motor.js`, `simulador.js` | Cumple | `sie_simulador` («cada módulo genera un hecho… no rompe WMS ni contabilidad»). |
+| P27 | Cambio de fecha valida vida útil y conserva la promesa original | `comercial.js` | Cumple | `sie_excepciones` (leche fresca 70 %, cambio de fecha del cliente). |
+| P28 | GPS llegada sin POD no entrega; POD sin pago no cancela deuda | `logistica.js`, `finanzas.js` | Parcial | Camión llega solo → GPS, acta y factura (probado). Cobro independiente de la entrega probado; el caso «llegada sin POD» no tiene prueba aparte. |
+| P29 | GRE y expediente con ID por pedido/viaje; documentos simulados identificados | `documentos.js` | Parcial | `sie_documentos` (4 pruebas, traza cotización→factura, sello «SIMULADO»). La GRE tiene un solo destinatario y no hay versiones ni rectificación. |
+| P30 | Anticipo y entrega parcial sin duplicar | `finanzas.js` | Cumple | `sie_excepciones` («Anticipo: 40 %…», «la factura lo descuenta»). |
+| P31 | Pago duplicado/no identificado no reduce saldo | `finanzas.js` | Cumple | `sie_excepciones` (abono sin identificar), `sie_contabilidad`. |
+| P32 | Cotejo a tres vías; bloquea solo lo cuestionado; conciliación | `finanzas.js` | Cumple | `sie_excepciones` («orden 100, recibido 90, facturado 100»; conciliación de seis estados). |
+| P33 | Costo extraordinario, presupuesto y rentabilidad coherentes | `finanzas.js`, `gerencial.js` | Parcial | `sie_contabilidad` (comprometido vs ejecutado). Costos extraordinarios de transporte no se prorratean al pedido. |
+| P34 | Libro balanceado; ejemplo S14; caja ≠ utilidad | `contabilidad.js` | Cumple | `sie_contabilidad` («S14: … utilidad 3 000 al entregar, caja cero»). |
+| P35 | Cuatro estados + proyección cuadran con fuentes | `contabilidad.js`, `gerencial.js` | Cumple | `sie_contabilidad` (balance cuadra en cada etapa). |
+| P36 | Evento perdido de entrega → alerta de factura pendiente y recuperación sin duplicar | `orquestador.js` | Parcial | Idempotencia y reanudación tras caída probadas (`sie_excepciones`). El A0 no tiene bandeja de salida persistente; la recuperación de un evento perdido no está demostrada. |
+| P37 | Simular por módulo con recurso elegible; semilla reproduce; solución depende del estado | `simulador.js`, `vista.js` | Cumple | `sie_simulador` (6 pruebas) + navegador (menú, aleatoria, tipos con su condición). |
+| P38 | Reloj pausado/acelerado/salto; checkpoint y restauración | `reloj.js`, `motor.js` | Parcial | `sie_reloj` (volver a un punto restaura exacto; solo 3 puntos). Velocidades ×1/×2/×4, no hasta 86 400×. |
+| P39 | Reinicio de chat conserva pedidos; reinicio exacto; recarga conserva datos | `motor.js`, `lib/sie/repo.js` | Parcial | Persistencia en Postgres con memoria como respaldo; probada con memoria. La prueba contra Supabase real depende de la `DATABASE_URL` de Vercel. |
+| P40 | Cliente no ve a otros ni internos; control de acceso en backend | `vista.js` | Parcial | `sie_orquestacion` («Vista del cliente… nunca márgenes, costos, stock»). Un solo cliente, así que «otro cliente» no se puede probar. |
+| P41 | IA o ruteo caído: degradación honesta | `lib/ai.js` | Cumple | `resiliencia`, `ai`; sin claves el sistema funciona con reglas. |
+| P42 | Navegación real de interfaces y documentos; 3D y mapa sincronizados; BI con ND | `public/sie/*` | Parcial | Navegador: recorrido de agentes, documentos, menú Simular. BI muestra ND donde no hay partidas (`sie_contabilidad`); no hay prueba visual del BI completo. |
+
+## Resumen
+
+- Cumple: 20 de 42. Parcial: 20. No cumple: 2 (P11, P13).
+- Los «Parcial» son límites reales; ninguno se oculta con datos decorativos.
+
+## Limitaciones conocidas
+
+1. **Red vial sintética.** Las rutas son polilíneas; `scripts/importar-red-vial.mjs` genera la geometría real desde OSRM y requiere internet (no disponible en el entorno de desarrollo).
+2. **Reloj.** Fecha de arranque fija (15/12/2026), tope ×4 en reproducción; sin hora real de Lima.
+3. **Un cliente y una flota propia.** No hay competencia entre clientes ni transporte externo.
+4. **Documentos derivados del estado.** No hay versionado, rectificación ni GRE con varios destinatarios.
+5. **A0 sin bandeja de salida persistente.** Cubre duplicados y caída, no pérdida de eventos.
+6. **VRP, muestreo detallado de calidad y personal de producción** no están modelados.
+7. **Ventas simuladas de fondo** desactivadas por defecto.
+8. **Pruebas contra Supabase real** no se corrieron desde el entorno de desarrollo (sin acceso); se verificó el despliegue y `/api/health`.

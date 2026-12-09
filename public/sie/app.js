@@ -3,7 +3,7 @@ import {esc,soles,fecha,dplus,icono,datosTabla,avisar,hora} from './ui.js';
 import * as V from './vistas.js';
 import {animar} from './mapa.js';
 import {montarEscenas} from './escenas.js';
-import {visorDocumento} from './documentos.js';
+import {visorDocumento,documentoImprimible} from './documentos.js';
 import {relevantes,VERBOS} from './comun.js';
 
 const $=s=>document.querySelector(s);
@@ -282,6 +282,12 @@ function hojaTarea(t){
     ${selectorRol(t.rol)}`,`<button class="boton">${VERBOS[t.accion]||'Registrar'}</button>`)}</form>`);
   el.hoja.querySelector('button:not([data-cerrar]):not(.cerrar)').focus();
 }
+function hojaSimular(id){
+  const ag=S.v.agentes.find(x=>x.id===id),lista=S.v.simulables?.[id]||[],hay=lista.some(h=>!h.falta);
+  abrirHoja(`<div class="visor"><header><div><p class="visor-tipo">Simular en ${esc(ag?.nombre||id)}</p><h2 id="hojaTitulo">¿Qué ocurre?</h2></div><button type="button" class="cerrar" data-cerrar aria-label="Cerrar">${icono('cerrar')}</button></header>
+    <div class="hoja-cuerpo"><button type="button" class="boton" data-simular-tipo="${esc(id)}:ALEATORIA" ${hay?'':'disabled'}>Aleatoria</button>
+    <ul class="menu-sim">${lista.map(h=>`<li><button type="button" class="boton suave" data-simular-tipo="${esc(id)}:${esc(h.id)}" ${h.falta?'disabled':''}>${esc(h.nombre)}</button>${h.falta?`<small>${esc(h.falta)}</small>`:''}</li>`).join('')}</ul></div></div>`);
+}
 function hojaPuntos(){
   const ps=S.v.puntos||[];
   abrirHoja(`<div class="visor"><header><h2 id="hojaTitulo">Puntos del reloj</h2><button type="button" class="cerrar" data-cerrar aria-label="Cerrar">${icono('cerrar')}</button></header>
@@ -385,13 +391,15 @@ document.addEventListener('click',async e=>{
   if(d.avanzar)return accionar('avanzar',d.avanzar==='dia'?{dias:1}:{},'sistema',{mensaje:false}).then(r=>r.ok&&avisar(`Hoy es ${fecha(S.v.hoy)} (${dplus(S.v.d0,S.v.hoy)})`,'info'));
   if(d.ejemplo!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(S.v.escenarios[S.v.escenario].ejemplo);}
   if(d.decir!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(d.decir);}
-  if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};return pintarContenido();}
+  if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};if(/^ag\w+$/.test(k)&&location.hash!==`#/agente/${k.slice(2)}`){location.hash=`#/agente/${k.slice(2)}`;return;}return pintarContenido();}
   if(d.etapa!==undefined){S.ui.etapa=S.ui.etapa===d.etapa?'':d.etapa;return pintarContenido();}
   if(d.verCaso){S.ui.caso=d.verCaso;location.hash='#/';return pintarContenido();}
   if(d.puntos!==undefined)return hojaPuntos();
   if(d.puntoGuardar!==undefined){const r=await accionar('punto_guardar',{nombre:document.querySelector('#punto-nombre')?.value||''},'sistema',{mensaje:false});if(r?.ok)hojaPuntos();return;}
   if(d.puntoVolver){const r=await accionar('punto_volver',{punto:d.puntoVolver},'sistema',{mensaje:false});if(r?.ok){cerrarHoja();avisar(`De vuelta al ${fecha(S.v.hoy)}.`,'info');}return;}
-  if(d.simular){const r=await accionar('simular',{agente:d.simular},'sistema',{mensaje:false});if(r?.ok&&r.resultado)avisar(r.resultado.aplicado?`${r.resultado.id}: ${r.resultado.titulo}`:r.resultado.mensaje,'aviso');return;}
+  if(d.simular)return hojaSimular(d.simular);
+  if(d.simularTipo){const [ag,tipo]=d.simularTipo.split(':');const r=await accionar('simular',{agente:ag,tipo},'sistema',{mensaje:false});cerrarHoja();if(r?.ok&&r.resultado)avisar(r.resultado.aplicado?`${r.resultado.id}: ${r.resultado.titulo}`:r.resultado.mensaje,'aviso');return;}
+  if(d.docBajar){const x=S.v.docs?.find(k=>k.id===d.docBajar);if(x){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([documentoImprimible(S.v,x)],{type:'text/html'}));a.download=`${x.id}.html`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}return;}
   if(d.doc){const x=S.v.docs?.find(k=>k.id===d.doc);if(x)abrirHoja(visorDocumento(S.v,x));return;}
   if(d.sistema)return accionar('sistema',{sistema:d.sistema,activo:d.valor==='true'},'sistema');
   if(d.repetir!==undefined){

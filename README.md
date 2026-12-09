@@ -1,8 +1,45 @@
 # Centro SIE: siete agentes y un orquestador (PC4)
 
-La página principal (`/`) es ahora el **Centro SIE**: un solo panel con siete agentes (Comercial, Planeamiento y producción, Mantenimiento, Calidad, Almacén, Transporte y Finanzas) y el orquestador que los coordina, desde el pedido hasta la conciliación del cobro, en tiempo real y con una vista interna y otra del cliente. Una persona solo interviene en seis controles. Cómo ejecutarlo, publicarlo y probarlo: **[GUIA_CENTRO_SIE.md](GUIA_CENTRO_SIE.md)**.
+La página principal (`/`) es el **Centro SIE** (GE703, Grupo 6, caso Gloria): seis agentes de negocio (Comercial, Planeamiento y producción, Abastecimiento, Almacenes WMS, Transporte TMS y Finanzas), dos módulos con autoridad propia (Mantenimiento PM y Calidad QMS) y el orquestador A0. La demostración comercial anterior sigue en `/clasico.html`.
 
-La demostración comercial descrita abajo se mantiene en `/clasico.html` (los enlaces con `?escenario=` siguen funcionando).
+## Qué hay dentro
+
+- **Agentes con reglas, no con IA:** cada decisión sale de reglas deterministas con su dato y su fuente; una persona decide solo los seis controles (descuento, crédito, lote, pago o abono, ajuste, compra sobre el límite). La IA solo interpreta el chat y redacta resúmenes, y el sistema funciona sin ella.
+- **Almacén 3D (WMS):** paletas (HU) conciliadas con los lotes, ubicaciones únicas, FEFO, zona de calidad y montacargas que solo se mueve cuando hay un movimiento real. Three.js va empaquetado en `public/vendor`, sin CDN.
+- **Seguimiento en vivo (TMS):** camiones sobre la red de rutas con la misma interpolación del servidor, ficha del viaje, incidentes y recalculo de la llegada.
+- **Contabilidad de partida doble:** libro mayor derivado de las operaciones, cuatro estados financieros, proyección de caja y presupuesto.
+- **Documentos y trazabilidad:** cada agente tiene Operación, Documentos e Historial; los documentos salen del estado, están marcados «SIMULADO — SIN VALIDEZ TRIBUTARIA» y apuntan a los que los respaldan.
+- **Simular:** cada agente ofrece hechos aleatorios con semilla (reproducibles) y un menú que dice qué falta cuando un hecho no es posible. Historial consolidado de incidentes en el orquestador.
+- **Reloj:** +1 día, siguiente hito, reproducir a ×1, ×2 o ×4 y puntos de control (guardar y volver).
+
+## Ejecutar en local
+
+```bash
+npm install            # solo instala pg
+npm run local          # http://localhost:3111 (sin DATABASE_URL usa memoria)
+npm test               # pruebas de reglas, orquestación, WMS, contabilidad, simulación y documentos
+npm run check          # sintaxis de todos los archivos
+```
+
+Copia `.env.example` a `.env` si quieres probar con base de datos o IA. En Vercel las variables van en *Settings → Environment Variables* (nunca en el repositorio).
+
+## Pruebas de navegador
+
+`tests/ui/*.py` usan Playwright con Chrome y WebGL por software: arrancan contra `npm run local` y guardan capturas en `/tmp/shots`.
+
+```bash
+npm run local &
+python3 -I tests/ui/wms_tms_navegador.py
+python3 -I tests/ui/simulacion_documentos_navegador.py
+```
+
+## Rutas reales (opcional)
+
+Las rutas del mapa son polilíneas sintéticas. Con internet, `node scripts/importar-red-vial.mjs` descarga la geometría de calles desde OSRM y la guarda en `lib/sie/red-vial.js`; el sistema la usa sin más cambios.
+
+## Más documentación
+
+`MATRIZ_CUMPLIMIENTO.md` (qué cumple, qué es parcial y qué falta frente a la especificación), `GUIA_CENTRO_SIE.md`, `FLUJO_PC4.md` y `ENTREGA_DOCENTE.md`.
 
 ---
 

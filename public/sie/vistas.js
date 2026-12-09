@@ -60,6 +60,7 @@ export function torre(v,ui){
     <div><dt>Camiones en ruta</dt><dd>${viajes.length}</dd><p>${v.flota.filter(k=>k.estado==='LIBRE').length} libres de ${v.flota.length}</p></div>
     <div><dt>Controles pendientes</dt><dd>${v.aprobaciones.length}</dd><p>${v.aprobaciones.length?'Esperan a una persona':'Nada espera a nadie'}</p></div>
     <div><dt>Traspasos entre agentes</dt><dd>${v.orquestador.traspasos}</dd><p><a href="#/agente/A0">Ver el orquestador</a></p></div>
+    <div><dt>Incidentes abiertos</dt><dd>${v.incidentes.filter(i=>i.estado==='ABIERTO').length}</dd><p><button class="enlace" data-tab="agA0:his">Ver el historial</button></p></div>
   </dl>
   <div class="dos">
     <section aria-labelledby="t-ctl"><h2 id="t-ctl">Controles: lo que decide una persona</h2>${listaControles(v,{vacio:'Nada espera a una persona. Los agentes siguen solos.'})}

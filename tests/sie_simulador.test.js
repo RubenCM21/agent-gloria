@@ -5,6 +5,7 @@ import {mundo} from './sie_mundo.mjs';
 import {SIMULABLES,estadoCorrida} from '../lib/sie/simulador.js';
 import {vistaWMS} from '../lib/sie/wms.js';
 import {estadosFinancieros} from '../lib/sie/contabilidad.js';
+import {vista} from '../lib/sie/vista.js';
 
 function enRuta(){
   const w=mundo('normal');
@@ -81,4 +82,20 @@ test('Un pedido simulado no se vuelve «el pedido en curso» de nadie y el clien
     assert.ok(!simulado.aceptacion);
   }
   w.falla('simular',{agente:'PM'},'cliente',/no puede/);
+});
+
+test('El menú dice qué falta para cada hecho y un tipo imposible se rechaza sin tocar el estado',()=>{
+  const w=mundo('normal');
+  const menu=vista(w.s,'gerencia').simulables;
+  assert.ok(menu.A5[0].falta,'Sin camiones en ruta, el hecho de transporte dice qué falta');
+  assert.equal(menu.PM[0].falta,null);
+  const antes=w.s.eventos.length;
+  w.falla('simular',{agente:'A5',tipo:'ruta'},'sistema',/No se puede simular/);
+  assert.equal(w.s.sim?.corridas.length||0,0);
+  assert.ok(w.s.eventos.length-antes<=1,'Solo queda el intento bloqueado');
+  const r=w.hacer('simular',{agente:'PM',tipo:'falla',semilla:5},'sistema').resultado;
+  assert.ok(r.aplicado);
+  const c=w.s.sim.corridas.at(-1);
+  assert.ok(['baja','media','alta'].includes(c.severidad)&&c.magnitud&&c.tipo==='falla','La incidencia lleva severidad, magnitud y tipo');
+  w.falla('simular',{agente:'PM',tipo:'inexistente'},'sistema',/no existe/);
 });
