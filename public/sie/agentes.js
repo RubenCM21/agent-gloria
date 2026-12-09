@@ -209,6 +209,31 @@ export function panelA5(v){
     <p class="nota"><a href="#/laboratorio">Probar rutas, ventanas y retrasos en el laboratorio</a></p>`;
 }
 
+// ---------- Contabilidad (estados derivados del libro) ----------
+const ND='<span class="nd" title="Sin partidas registradas: no se inventa">ND</span>';
+const val=x=>x===null||x===undefined?ND:soles(x);
+function panelContable(c){
+  const r=c.resultados,s=c.situacion,fl=c.flujo,p=c.proyeccion;
+  const cuadra=Object.values(c.cuadra).every(Boolean);
+  return `<p class="nota">${cuadra?estado('VIGENTE','Libro y balance cuadran'):estado('BLOQUEADA','Descuadre detectado')} ${c.totalAsientos} asientos. Cada asiento exige debe = haber.</p>
+  <div class="dos"><div><h3>Estado de resultados</h3>${tabla([{t:'Concepto'},{t:'Importe',n:1}],[
+      ['Ventas netas',val(r.ventas)],['Costo de ventas',val(r.costoVentas)],['<strong>Utilidad bruta</strong>',`<strong>${val(r.utilidadBruta)}</strong>`],
+      ['Margen bruto',r.margenBruto===null?ND:`${r.margenBruto} %`],['Gastos operativos',ND],['<strong>Resultado del periodo</strong>',`<strong>${val(r.resultado)}</strong>`]])}</div>
+    <div><h3>Flujo de efectivo (histórico)</h3>${tabla([{t:'Concepto'},{t:'Importe',n:1}],[
+      ['Caja inicial',soles(fl.inicial)],['Cobros',soles(fl.cobros)],['Pagos',soles(fl.pagos)],['Inversión / financiación',soles(0)],['<strong>Caja final</strong>',`<strong>${soles(fl.final)}</strong>`]])}</div></div>
+  <div class="dos"><div><h3>Situación financiera</h3>${tabla([{t:'Cuenta'},{t:'Importe',n:1}],[
+      ...s.activos.map(a=>[`Activo ${a.cuenta}`,soles(a.v)]),['Crédito fiscal IGV',soles(s.creditoFiscal)],['<strong>Total activo</strong>',`<strong>${soles(s.totalActivo)}</strong>`],
+      ...s.pasivos.map(a=>[`Pasivo ${a.cuenta}`,soles(a.v)]),['Patrimonio',soles(s.patrimonio)],['<strong>Pasivo + patrimonio</strong>',`<strong>${soles(s.totalPasivoPatrimonio)}</strong>`]])}</div>
+    <div><h3>Cambios en el patrimonio</h3>${tabla([{t:'Concepto'},{t:'Importe',n:1}],[['Patrimonio inicial',soles(c.patrimonio.inicial)],['Resultado',soles(c.patrimonio.resultado)],['Aportes / dividendos',soles(0)],['<strong>Patrimonio final</strong>',`<strong>${soles(c.patrimonio.final)}</strong>`]])}</div></div>
+  <h3>Flujo de caja proyectado <small>(proyección, no hecho)</small></h3>${tabla([{t:'Semana'},{t:'Inicial',n:1},{t:'Cobros',n:1},{t:'Pagos',n:1},{t:'Final',n:1}],
+    p.semanas.map(w=>[`${fecha(w.desde)} – ${fecha(w.hasta)}`,soles(w.inicial),soles(w.cobros),soles(w.pagos),w.deficit?`${soles(w.final)} ${estado('BLOQUEADA','Déficit')}`:soles(w.final)]))}
+  ${p.riesgo.map(x=>`<p class="nota">⚠ ${esc(x)}</p>`).join('')}
+  ${c.presupuesto?`<h3>Presupuesto ${esc(c.presupuesto.periodo)}</h3>${tabla([{t:'Centro'},{t:'Autorizado',n:1},{t:'Ejecutado',n:1},{t:'Comprometido',n:1},{t:'Disponible',n:1},{t:'Uso'}],
+    c.presupuesto.centros.map(x=>[esc(x.nombre),soles(x.autorizado),val(x.ejecutado),soles(x.comprometido),val(x.disponible),x.uso===null?ND:`${x.uso} %${x.alerta?' '+estado(x.alerta==='CRITICA'?'BLOQUEADA':'PENDIENTE',x.alerta==='CRITICA'?'90 %':'80 %'):''}`]))}`:''}
+  <details class="asiento"><summary>Libro diario (últimos ${c.asientos.length})</summary>${tabla([{t:'Asiento'},{t:'Fecha'},{t:'Origen'},{t:'Debe',n:1},{t:'Haber',n:1}],
+    c.asientos.flatMap(a=>a.lineas.map((l,i)=>[i?'':`${esc(a.id)} <small>${esc(a.ref)}</small>`,i?'':fecha(a.fecha),i?'':esc(a.fuente),l.debe?`${l.cuenta} ${soles(l.debe)}`:'',l.haber?`${l.cuenta} ${soles(l.haber)}`:''])))}</details>`;
+}
+
 // ---------- A6 Finanzas operativas ----------
 export function panelA6(v){
   const concilia=v.conciliaciones.at(-1);
@@ -220,6 +245,7 @@ export function panelA6(v){
       ${v.cxc.filter(x=>x.asiento).map(x=>`<details class="asiento"><summary>Efecto contable de ${esc(x.id)}</summary>${tabla([{t:'Cuenta'},{t:'Importe',n:1}],x.asiento.map(([k,m])=>[esc(k),soles(m)]))}</details>`).join('')}`,'La factura sale sola cuando llega la prueba de entrega firmada, por lo que se recibió.')}
     ${sec('Cuentas por pagar',tabla([{t:'Factura'},{t:'Proveedor'},{t:'Total',n:1},{t:'Vence'},{t:'Estado'},{t:'Pago'}],v.compras.filter(c=>c.factura).map(c=>[esc(c.factura.id),esc(c.proveedorNombre),soles(c.factura.total),c.factura.vence?f(v,c.factura.vence):'—',estado(c.factura.estado),c.pago?`${esc(c.pago.ref)} ${fecha(c.pago.fecha)}`:'—']),{vacio:'Sin facturas de proveedor.'})+
       (()=>{const l=v.compras.filter(c=>c.aceptada>0&&(!c.factura||c.factura.estado==='BLOQUEADA'));return l.length?`<form data-forma="factura_proveedor" class="en-linea"><label>Orden recibida<select name="compra">${l.map(c=>`<option value="${esc(c.id)}">${esc(c.id)}, recibido ${num(c.aceptada)} de ${num(c.cantidad)}</option>`).join('')}</select></label><label>Cantidad facturada<input type="number" name="cantidad" min="1" value="${l[0].cantidad}"></label><button class="boton suave">Simular factura del proveedor</button></form>`:'';})(),`Cotejo a tres vías (orden, recepción, factura). Si coincide, se paga sola al vencimiento hasta ${soles(v.politicas.pagoAutomaticoMax)}.`)}
+    ${sec('Contabilidad y estados financieros',panelContable(v.contable),'El libro mayor se arma solo con lo que ocurre en el ERP: cada factura, recepción, pago y cobro genera su asiento y todos cuadran. Un cobro mueve la caja, no la utilidad.')}
     ${sec('Banco y conciliación',`<div class="dos"><div><h3>Registrado en el ERP</h3>${tabla([{t:'Referencia'},{t:'Fecha'},{t:'Importe',n:1}],v.movimientos.map(m=>[`${esc(m.ref)} <small>${esc(m.tipo.toLowerCase())}</small>`,fecha(m.fecha),soles(m.importe)]),{vacio:'Sin movimientos.'})}</div>
       <div><h3>Extracto del banco</h3>${tabla([{t:'Referencia'},{t:'Fecha'},{t:'Importe',n:1}],v.banco.map(m=>[`${esc(m.ref)} <small>${esc(m.tipo.toLowerCase())}${m.sinIdentificar?', sin identificar':''}</small>`,fecha(m.fecha),soles(m.importe)]),{vacio:'Sin movimientos.'})}</div></div>
       ${concilia?`<h3>Última conciliación (${fecha(concilia.fecha)})</h3>${tabla([{t:'Referencia'},{t:'Resultado'},{t:'Por qué'}],concilia.filas.map(r=>[esc(r.ref),estado(r.estado),esc(r.causa)]))}<p class="totales">Neto ERP ${soles(concilia.saldoErp)} <span>Neto banco ${soles(concilia.saldoBanco)}</span> <strong>Sin explicar ${soles(concilia.control)}</strong></p>`:''}

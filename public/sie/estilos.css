@@ -672,3 +672,5 @@ code{font:600 12.5px ui-monospace,Consolas,monospace;background:#edf0f6;border-r
 .marca-cab img{width:34px;height:34px;border-radius:0}
 @media (max-width:1000px){.barra{width:268px}}
 .barra .marca>span:last-child{white-space:nowrap;font-size:14px}
+
+.nd{color:#6b7280;font-style:italic;font-size:12px;border-bottom:1px dotted #9ca3af}
