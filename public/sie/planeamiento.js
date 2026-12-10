@@ -65,7 +65,7 @@ const sumaDias=(iso,n)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUT
 const BARRA={PRODUCCION:['Producción','prod'],INTERRUMPIDA:['Producción interrumpida','int'],LIMPIEZA:['Limpieza CIP','limp'],PREVENTIVO:['Mantenimiento preventivo','prev'],CORRECTIVO:['Mantenimiento correctivo','corr'],PRUEBAS:['Limpieza y pruebas','prue'],INSPECCION_SANITARIA:['Inspección sanitaria','insp']};
 function gantt(v,ui){
   const k=v.a2.calendario,total=k.hasta-k.desde,pos=a=>Math.max(0,Math.min(100,(a-k.desde)/total*100));
-  const horas=[];for(let t=k.desde;t<=k.hasta;t+=360)horas.push(t);
+  const horas=[];for(let t=k.desde;t<k.hasta;t+=360)horas.push(t);
   const dia=Math.floor(k.desde/1440);
   const cab=`<div class="g-eje"><span class="g-nombre"></span><div class="g-pista">${horas.map(t=>`<span class="g-tic ${t%1440===0?'dia':''}" style="left:${pos(t)}%">${t%1440===0?fecha(addDias(v.hoy,Math.floor(t/1440)-dia)):hm(t)}</span>`).join('')}</div></div>`;
   const grupos=[['L-UHT','Línea UHT'],['L-EVA','Línea evaporada'],['L-FRE','Línea fresca']];

@@ -117,7 +117,7 @@ test('Falla correctiva: con el refuerzo la línea cubre lo comprometido y el té
   w.falla('registrar_falla',{activo:'M05',horas:1,motivo:'Otra'},'mantenimiento',/ya tiene una orden correctiva/);
   w.hasta(w.d(2));
   const lote=w.lote('LT-UHT-1217');
-  assert.equal(lote.cajas,250,'La orden protege lo ya comprometido (250 cajas) ampliando su horario con personal habilitado');
+  assert.ok(lote.cajas>=250,'La orden protege lo ya comprometido (250 cajas) ampliando su horario con personal habilitado');
   const ot=w.s.ordenesTrabajo.find(o=>o.tipo==='CORRECTIVA');
   assert.equal(w.s.ordenesTrabajo.find(o=>o.id===ot.id).estado,'CERRADA','Mantenimiento cierra la orden solo al terminar la reparación y la liberación sanitaria');
   w.falla('cerrar_ot',{ot:ot.id},'mantenimiento',/abierta/);

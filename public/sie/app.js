@@ -444,7 +444,7 @@ document.addEventListener('click',async e=>{
     S.ui.genealogia=r.resultado;pintarContenido();el.main.querySelector('.rastreo')?.scrollIntoView({behavior:'smooth',block:'start'});return;
   }
   if(d.tarea)return hojaTarea(S.v.tareas.find(t=>t.id===d.tarea));
-  if(d.a2Det!==undefined){S.ui.a2det=S.ui.a2det===d.a2Det?null:d.a2Det;return pintarContenido();}
+  if(d.a2Det!==undefined){S.ui.a2det=S.ui.a2det===d.a2Det?null:d.a2Det;pintarContenido();if(S.ui.a2det)el.main.querySelector('.op-detalle')?.scrollIntoView({behavior:'smooth',block:'nearest'});return;}
   if(d.a2Planificar!==undefined)return accionar('planificar',{},quien('planeamiento'));
   if(d.a2Habitual!==undefined)return accionar('aps_habitual',{activo:d.a2Habitual==='true'},quien('planeamiento'));
   if(d.cerrarOt)return accionar('cerrar_ot',{ot:d.cerrarOt},quien('mantenimiento'));

@@ -82,7 +82,7 @@ export function agente(v,ui,id){
   if(!a||!PANELES[id])return '<p class="vacio">Ese agente no existe.</p>';
   const eventos=relevantes(v.eventos.filter(e=>e.agente===id)).reverse();
   const pend=v.aprobaciones.filter(x=>x.agente===id);
-  const propias=id==='A4'||id==='A5';
+  const propias=id==='A2'||id==='A4'||id==='A5';
   const T=propias?null:pestanas(ui,`ag${id}`,[['op','Operación'],['doc','Documentos'],['his','Historial']],'op');
   const cuerpo=propias?PANELES[id](v,ui):`${T.html}${T.act==='op'?PANELES[id](v,ui):T.act==='doc'?tabDocumentos(v,ui,id):tabHistorial(v,ui,id)}`;
   return `<header class="agente-cab"><span class="agente-codigo">${a.id}</span><div><h1>${esc(a.nombre)}</h1></div>${id!=='A0'?`<button class="boton suave simular" data-simular="${id}" ${ui.ocupado?'disabled':''}>Simular un hecho</button>`:''}</header>

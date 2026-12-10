@@ -98,9 +98,11 @@ test('Falla grave: bloquea el 100 % de los lotes afectados que aún no se libera
   assert.ok(logDe(w,ids,'FALLA_MAQUINA').every(x=>x.probabilidades.bloquear===1&&x.resultado==='bloquear'));
   assert.equal(w.lote(liberado).estado,'LIBERADO');
   assert.equal(w.lote(otra).estado,'EN_INSPECCION','Una máquina distinta no afecta al lote');
-  assert.deepEqual(a.intervencion.fases.map(f=>f.fase),['REPARACION','LIMPIEZA_PRUEBAS','LIBERACION_SANITARIA']);
-  // Recuperación técnica y sanitaria: reparación + limpieza/pruebas + liberación sanitaria, sin intervención de nadie.
-  avanzarReloj(w.s,6*60+CALIDAD_CFG.limpiezaPruebasMin+CALIDAD_CFG.liberacionPostMantenimientoMin+5);
+  assert.deepEqual(a.intervencion.fases.map(f=>f.fase),['DIAGNOSTICO','ESPERA_RECURSOS','REPARACION','PRUEBAS_TECNICAS','LIBERACION_SANITARIA'],'Falla grave: el repuesto especial se consigue con Abastecimiento');
+  // Recuperación técnica y sanitaria: diagnóstico + espera de recursos + reparación + pruebas + liberación sanitaria (75 min con limpieza), sin intervención de nadie.
+  const fs=Object.fromEntries(a.intervencion.fases.map(f=>[f.fase,f.fin-f.ini]));
+  assert.equal(fs.DIAGNOSTICO,60);assert.equal(fs.REPARACION,6*60);assert.equal(fs.PRUEBAS_TECNICAS,30);assert.equal(fs.LIBERACION_SANITARIA,75);
+  avanzarReloj(w.s,a.intervencion.hasta-absDe(w.s)+5);
   assert.equal(a.intervencion,null,'La máquina vuelve a servicio sola');
   assert.equal(w.s.ordenesTrabajo.find(o=>o.id===ot.id).estado,'CERRADA');
 });
@@ -154,7 +156,7 @@ test('Bloqueo directo: solo se revisan las máquinas de la ruta del lote y cada 
   const a=w.s.activos.find(x=>x.id==='M05'),fases=a.intervencion.fases.map(f=>f.fase);
   assert.equal(fases[0],'REVISION');assert.equal(fases.at(-1),'LIBERACION_SANITARIA');
   assert.equal(a.intervencion.fases[0].fin-a.intervencion.fases[0].ini,CALIDAD_CFG.revisionMaquinaMin,'Revisión de 30 minutos por máquina');
-  if(a.intervencion.problema)assert.deepEqual(fases,['REVISION','REPARACION','LIMPIEZA_PRUEBAS','LIBERACION_SANITARIA']);
+  if(a.intervencion.problema)assert.deepEqual(fases.filter(f=>f!=='ESPERA_RECURSOS'),['REVISION','REPARACION','PRUEBAS_TECNICAS','LIBERACION_SANITARIA']);
   avanzarReloj(w.s,3*MIN_DIA);
   assert.equal(a.intervencion,null,'La máquina se recuperó sola');
   assert.equal(w.s.ordenesTrabajo.filter(o=>o.activo===a.id&&o.tipo==='CORRECTIVA'&&o.estado!=='CERRADA').length,0);
