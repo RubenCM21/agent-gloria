@@ -2,6 +2,8 @@
 const cargadores={
   wms:()=>import('./almacen3d.js').then(m=>m.crearAlmacen3D()),
   planta:()=>import('./planta3d.js').then(m=>m.crearPlanta3D()),
+  proceso:()=>import('./proceso3d.js').then(m=>m.crearProceso3D()),
+  maquinas:()=>import('./maquinas3d.js').then(m=>m.crearMaquinas3D()),
   tms:()=>import('./tms-mapa.js').then(m=>m.crearMapaTMS()),
   cam3d:()=>Promise.all([import('./camion3d.js'),import('./tms.js')]).then(([m,t])=>{
     const c=m.crearCamion3D();

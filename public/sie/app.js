@@ -468,6 +468,7 @@ document.addEventListener('click',async e=>{
   if(d.reiniciar!==undefined)return reiniciar();
 });
 
+document.addEventListener('sie-ui',e=>{const {k,val}=e.detail||{};if(k){S.ui[k]=val;pintarContenido();}});
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.matches?.('[data-a3-cajas]')){S.ui.a3cajas=t.value;recalcularReceta(t);}

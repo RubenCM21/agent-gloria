@@ -4,15 +4,15 @@ import * as THREE from '/vendor/three-sie.js';
 import {OrbitControls,RoomEnvironment} from '/vendor/three-sie.js';
 import {etiqueta,esc,hex} from './escena-util.js';
 
-const COLOR_PRODUCTO={'PRD-001':0x2f6fcb,'PRD-002':0xc81929,'PRD-003':0x14a3a3};
-const COLOR_LINEA={'L-UHT':0x2f6fcb,'L-EVA':0xc81929,'L-FRE':0x14a3a3};
-const COLOR_INSUMO={'MAT-LECHE':0xf4f1e8,'MAT-ENV-UHT':0x9fb4d6,'MAT-ENV-EVA':0xd7a24a,'MAT-ENV-FRE':0x7fc4c4,'MAT-TAP-EVA':0xb8323b,'MAT-TAP-FRE':0x2c8c8c,'MAT-CAJ-12':0xb48a55,'MAT-CAJ-48':0xa07440,'MAT-ETQ':0xf2e7c9};
-const ESTADO_COLOR=est=>/CORRECTIVO|FALLA|DIAGNOSTICO/.test(est)?0xef4444:/ESPERA/.test(est)?0xf97316:/PREVENTIVO|REVISION/.test(est)?0xf59e0b:/PRUEBAS|SANITARIA|LIBERACION|INSTALACION/.test(est)?0x8b5cf6:est==='OPERANDO'?0x22c55e:0x94a3b8;
-const ESTADO_TEXTO={OPERANDO:'Operando',DISPONIBLE:'Disponible',EN_PREVENTIVO:'En preventivo',EN_CORRECTIVO:'En correctivo',EN_PRUEBAS:'En pruebas',EN_REVISION:'En revisión',EN_DIAGNOSTICO:'En diagnóstico',ESPERA_DE_RECURSOS:'Espera de recursos',EN_LIBERACION_SANITARIA:'Liberación sanitaria'};
+export const COLOR_PRODUCTO={'PRD-001':0x2f6fcb,'PRD-002':0xc81929,'PRD-003':0x14a3a3};
+export const COLOR_LINEA={'L-UHT':0x2f6fcb,'L-EVA':0xc81929,'L-FRE':0x14a3a3};
+export const COLOR_INSUMO={'MAT-LECHE':0xf4f1e8,'MAT-ENV-UHT':0x9fb4d6,'MAT-ENV-EVA':0xd7a24a,'MAT-ENV-FRE':0x7fc4c4,'MAT-TAP-EVA':0xb8323b,'MAT-TAP-FRE':0x2c8c8c,'MAT-CAJ-12':0xb48a55,'MAT-CAJ-48':0xa07440,'MAT-ETQ':0xf2e7c9};
+export const ESTADO_COLOR=est=>/CORRECTIVO|FALLA|DIAGNOSTICO/.test(est)?0xef4444:/ESPERA/.test(est)?0xf97316:/PREVENTIVO|REVISION/.test(est)?0xf59e0b:/PRUEBAS|SANITARIA|LIBERACION|INSTALACION/.test(est)?0x8b5cf6:est==='OPERANDO'?0x22c55e:0x94a3b8;
+export const ESTADO_TEXTO={OPERANDO:'Operando',DISPONIBLE:'Disponible',EN_PREVENTIVO:'En preventivo',EN_CORRECTIVO:'En correctivo',EN_PRUEBAS:'En pruebas',EN_REVISION:'En revisión',EN_DIAGNOSTICO:'En diagnóstico',ESPERA_DE_RECURSOS:'Espera de recursos',EN_LIBERACION_SANITARIA:'Liberación sanitaria'};
 const num=n=>Number(n).toLocaleString('es-PE');
 const hh=m=>`${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(Math.floor(m%60)).padStart(2,'0')}`;
 
-const MAT={
+export const MAT={
   inox:()=>new THREE.MeshStandardMaterial({color:0xcfd6df,metalness:0.9,roughness:0.28}),
   inoxMate:()=>new THREE.MeshStandardMaterial({color:0xb9c1cc,metalness:0.75,roughness:0.5}),
   pintado:c=>new THREE.MeshStandardMaterial({color:c,metalness:0.25,roughness:0.5}),
@@ -21,13 +21,13 @@ const MAT={
   madera:()=>new THREE.MeshStandardMaterial({color:0xb48a55,roughness:0.85}),
   carton:c=>new THREE.MeshStandardMaterial({color:c,roughness:0.8})
 };
-const cil=(r,h,m,seg=28)=>new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,seg),m);
-const caja=(w,h,d,m)=>new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
-function en(o,x,y,z,pad){o.position.set(x,y,z);pad?.add(o);return o;}
-const sombra=g=>{g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return g;};
+export const cil=(r,h,m,seg=28)=>new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,seg),m);
+export const caja=(w,h,d,m)=>new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+export function en(o,x,y,z,pad){o.position.set(x,y,z);pad?.add(o);return o;}
+export const sombra=g=>{g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return g;};
 
 // ---------- Modelos de máquina (cada familia tiene su propia forma; el tamaño total es el del catálogo) ----------
-function modelo(forma,[w,h,d],color){
+export function modelo(forma,[w,h,d],color){
   const g=new THREE.Group(),inox=MAT.inox(),mate=MAT.inoxMate(),pin=MAT.pintado(color);
   const bastidor=(ax=w,az=d,alto=0.35)=>{const b=caja(ax,alto,az,MAT.pintado(0x39424f));b.position.y=alto/2;g.add(b);return alto;};
   const patas=(r,x,z,alto)=>{for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1]])en(cil(0.06,alto,mate,8),x+a*r,alto/2,z+b*r,g);};

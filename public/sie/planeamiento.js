@@ -5,7 +5,7 @@ import {esc,soles,num,fecha,dplus,icono,estado,tabla,medidor,barra} from './ui.j
 import {casoActual,lineas,f,corto} from './comun.js';
 import {tabDocumentos,tabHistorial} from './documentos.js';
 
-const TABS=[['programa','Programa de producción'],['decision','Modelo de decisión'],['calendario','Máquinas y mantenimiento'],['planta','Planta 3D'],['demanda','Demanda e inventarios'],['capacidad','Capacidad y materiales'],['incidencias','Incidencias y replanificaciones'],['historial','Historial y documentos']];
+const TABS=[['programa','Programa de producción'],['decision','Modelo de decisión'],['producto','Proceso por producto'],['calendario','Máquinas y horarios'],['planta','Planta 3D'],['demanda','Demanda e inventarios'],['capacidad','Capacidad y materiales'],['incidencias','Incidencias y replanificaciones'],['historial','Historial y documentos']];
 // Los módulos de Mantenimiento y Calidad no tienen pestaña propia: sus pantallas se enganchan aquí y en Almacén (las registra agentes.js).
 export const ganchos={mantenimiento:null};
 const ESTADO_OP={PROGRAMADO:['info','Programada'],TERMINADO:['bien','Terminada'],INTERRUMPIDA:['mal','Interrumpida'],CANCELADA:['neutro','Cancelada']};
@@ -85,9 +85,54 @@ const addDias=(iso,n)=>sumaDias(iso,n);
 function calendario(v,ui){
   const k=v.a2.calendario,enInt=k.filas.filter(f=>f.estado==='INTERVENCION').length,parar=k.filas.flatMap(f=>f.barras).filter(b=>b.tipo==='CORRECTIVO'||b.tipo==='PREVENTIVO').length;
   return `${cifras([['Máquinas',k.filas.length,'18 en la planta'],['En mantenimiento o limpieza',enInt,enInt?'fuera de servicio por ahora':'todas disponibles',enInt?'mal':'bien'],['Intervenciones en 3 días',parar,'preventivas y correctivas']])}
+    ${sec('Las máquinas en 3D',maquinas3d(v,ui),'Cada máquina muestra su estado en vivo y, en el piso, su horario de hoy (de 00 a 24 h): azul producción, ámbar mantenimiento. Toca una para ver su horario y sus próximas intervenciones.')}
     ${sec('Programa de las máquinas',gantt(v,ui),'Cada barra es una orden en la máquina que le toca. Toca una barra de producción para ver su orden.')}
     ${ui.a2det?detalleOP(v,ui.a2det):''}
     ${ganchos.mantenimiento?ganchos.mantenimiento(v,ui):''}`;
+}
+
+// ---------- 2a. Máquinas en 3D con su horario ----------
+const ESTADO_MAQ={OPERANDO:['bien','Operando'],DISPONIBLE:['neutro','Disponible'],EN_PREVENTIVO:['aviso','En preventivo'],EN_CORRECTIVO:['mal','En correctivo'],EN_PRUEBAS:['info','En pruebas'],EN_REVISION:['aviso','En revisión'],EN_DIAGNOSTICO:['mal','En diagnóstico'],ESPERA_DE_RECURSOS:['aviso','Espera de recursos'],EN_LIBERACION_SANITARIA:['info','Liberación sanitaria']};
+const hhmm=a=>`${String(Math.floor(((a%1440)+1440)%1440/60)).padStart(2,'0')}:${String(Math.floor(a%60)).padStart(2,'0')}`;
+function maquinas3d(v,ui){
+  const k=v.a2.calendario,P=v.p3d,sel=ui.a2maq||'';
+  const chips=P.maquinas.map(m=>{const e=ESTADO_MAQ[m.estado]||['neutro',m.estado];return `<button type="button" class="chip-maq ${e[0]} ${sel===m.slot?'activa':''}" data-ui="a2maq:${esc(m.slot)}" aria-pressed="${sel===m.slot}" title="${esc(m.nombre)} · ${esc(e[1])}"><i></i>${esc(m.slot)}</button>`;}).join('');
+  return `<div class="chips-maq" role="group" aria-label="Elegir una máquina">${chips}</div>
+    <div class="e3d-marco a4-3d" data-escena="maquinas"></div>${sel?fichaMaquina(v,sel):'<p class="nota-panel">Elige una máquina para ver su horario de los próximos tres días.</p>'}`;
+}
+function fichaMaquina(v,slot){
+  const k=v.a2.calendario,m=v.p3d.maquinas.find(x=>x.slot===slot);if(!m)return '';
+  const fila=k.filas.find(f=>f.id===m.id||f.id===slot),barras=(fila?.barras||[]).slice().sort((a,b)=>a.ini-b.ini),total=k.hasta-k.desde,pos=a=>Math.max(0,Math.min(100,(a-k.desde)/total*100));
+  const e=ESTADO_MAQ[m.estado]||['neutro',m.estado],dia=Math.floor(k.desde/1440);
+  const hoyMin=barras.filter(b=>b.tipo==='PRODUCCION').reduce((t,b)=>t+Math.max(0,Math.min(b.fin,k.desde+1440)-Math.max(b.ini,k.desde)),0);
+  const ahora=barras.find(b=>b.ini<=k.ahora&&b.fin>k.ahora),sig=barras.find(b=>b.ini>k.ahora);
+  const cuando=a=>`${fecha(addDias(v.hoy,Math.floor(a/1440)-dia))} ${hhmm(a)}`;
+  const ticks=[];for(let t=k.desde;t<k.hasta;t+=360)ticks.push(t);
+  const pista=`<div class="g-fila"><span class="g-nombre"><b>${esc(m.slot)}</b></span><div class="g-pista">${ticks.filter(t=>t%1440===0).map(t=>`<i class="g-dia" style="left:${pos(t)}%"></i>`).join('')}
+    ${barras.map(b=>{const [n,c]=BARRA[b.tipo]||[b.tipo,'prod'];const a=pos(b.ini),w=Math.max(.6,pos(b.fin)-a);return `<span class="g-barra ${c}" style="left:${a}%;width:${w}%" data-tip="${esc(`${n}${b.etiqueta?' · '+b.etiqueta:''} · ${hhmm(b.ini)}–${hhmm(b.fin)}`)}">${w>7?esc(b.etiqueta||''):''}</span>`;}).join('')}
+    <i class="g-ahora" style="left:${pos(k.ahora)}%" title="Ahora"></i></div></div>`;
+  const eje=`<div class="g-eje"><span class="g-nombre"></span><div class="g-pista">${ticks.map(t=>`<span class="g-tic ${t%1440===0?'dia':''}" style="left:${pos(t)}%">${t%1440===0?fecha(addDias(v.hoy,Math.floor(t/1440)-dia)):hhmm(t)}</span>`).join('')}</div></div>`;
+  return `<section class="ficha-maq"><header><h3>${esc(m.slot)} · ${esc(m.nombre)}</h3><span class="estado ${e[0]}">${esc(e[1])}</span></header>
+    <p class="nota">${ahora?`Ahora: ${esc((BARRA[ahora.tipo]||[ahora.tipo])[0].toLowerCase())}${ahora.etiqueta?` (${esc(ahora.etiqueta)})`:''} hasta las ${hhmm(ahora.fin)}.`:'Ahora no tiene ninguna orden ni intervención programada.'}${sig?` Lo siguiente: ${esc((BARRA[sig.tipo]||[sig.tipo])[0].toLowerCase())}${sig.etiqueta?` (${esc(sig.etiqueta)})`:''} el ${cuando(sig.ini)}.`:''}</p>
+    <div class="gantt">${eje}${pista}</div>
+    <dl class="mini"><div><dt>Producción hoy</dt><dd>${(Math.round(hoyMin/6)/10).toLocaleString('es-PE')} h</dd></div><div><dt>Disponibilidad</dt><dd>${m.disponibilidad==null?'N/D':m.disponibilidad+' %'}</dd></div>${m.condicion?`<div><dt>${esc(m.condicion.nombre)}</dt><dd>${m.condicion.valor} de ${m.condicion.limite} ${esc(m.condicion.unidad)}</dd></div>`:''}<div><dt>Personal por turno</dt><dd>${m.personal??'—'}</dd></div>${m.ot?`<div><dt>Orden de mantenimiento</dt><dd>${esc(m.ot)}</dd></div>`:''}</dl>
+    ${barras.length?tabla([{t:'Cuándo'},{t:'Qué'},{t:'Orden'}],barras.slice(0,8).map(b=>[`${cuando(b.ini)}–${hhmm(b.fin)}`,esc((BARRA[b.tipo]||[b.tipo])[0]),esc(b.etiqueta||'—')])):'<p class="vacio">Sin trabajos programados en estos tres días.</p>'}</section>`;
+}
+
+// ---------- 1c. Proceso por producto ----------
+function producto(v,ui){
+  const P=v.p3d,id=ui.a2prod||P.productos[0].id,p=P.productos.find(x=>x.id===id)||P.productos[0],l=P.lineas.find(x=>x.producto===p.id);
+  const chips=P.productos.map(x=>`<button type="button" class="boton chico ${x.id===p.id?'':'claro'}" data-ui="a2prod:${esc(x.id)}" aria-pressed="${x.id===p.id}">${esc(x.corto)}</button>`).join('');
+  const maq=s=>P.maquinas.find(m=>m.slot===s),leche=p.receta.find(r=>r.material==='MAT-LECHE'),t=l.tiempos.at(-1);
+  const filas=l.etapas.map((s,i)=>{const m=maq(s),tt=l.tiempos[i],ins=p.receta.filter(r=>r.etapa===s&&r.material!=='MAT-LECHE'),e=ESTADO_MAQ[m.estado]||['neutro',m.estado];
+    return [`<strong>${i+1}</strong>`,`<strong>${esc(s)}</strong> ${esc(m.nombre)}${l.cuello===s?' <span class="estado aviso">cuello de botella</span>':''}`,`${Math.round(tt.sale-tt.entra)} min`,
+      ins.map(r=>`${esc(r.material.replace('MAT-',''))} <small>${r.porCaja} ${esc(r.unidad||'')}/caja</small>`).join('<br>')||(leche&&leche.etapa===s?`Leche <small>${leche.porCaja} L/caja</small>`:'—'),
+      m.trabajando?`<span class="estado info">Procesando ${esc(m.trabajando.op)}</span>`:`<span class="estado ${e[0]}">${esc(e[1])}</span>`];});
+  return `<div class="a3-prod" role="group" aria-label="Producto">${chips}</div>
+    ${cifras([['Velocidad de la línea',`${num(l.cajasHora)} cajas/h`,`la fija ${l.cuello}`],['Primer producto sale a los',`${Math.round(t.sale)} min`,'tras el arranque de la línea'],['Leche por caja',leche?`${leche.porCaja} L`:'—','se descuenta al ingresar'],['Liberado ahora',`${num(p.liberado)} cajas`,`${num(p.inspeccion)} en inspección`]])}
+    <p class="nota-panel">El esquema sigue el recorrido real: la leche entra por la izquierda, cada insumo llega a la etapa que lo usa y el producto sale a la derecha. Toca una máquina, un insumo o el producto final para ver su ficha.</p>
+    <div class="e3d-marco a4-3d" data-escena="proceso"></div>
+    ${sec('Paso a paso',tabla([{t:'#'},{t:'Máquina'},{t:'Arranque',n:1},{t:'Insumos que entran'},{t:'Ahora'}],filas),`Servicios de apoyo: ${l.servicios.map(s=>s+' '+(maq(s)?.nombre||'')).join(', ')}.`)}`;
 }
 
 // ---------- 2b. Planta en 3D ----------
@@ -208,6 +253,6 @@ function historial(v,ui){
 }
 
 export function panelA2(v,ui){
-  const n=nav(ui),cuerpo={programa,decision,calendario,planta,demanda,capacidad,incidencias,historial}[n.act];
+  const n=nav(ui),cuerpo={programa,decision,producto,calendario,planta,demanda,capacidad,incidencias,historial}[n.act];
   return `${n.html}${cuerpo(v,ui)}`;
 }

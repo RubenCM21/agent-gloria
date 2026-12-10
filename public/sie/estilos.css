@@ -1154,3 +1154,13 @@ body.e3d-bloq{overflow:hidden}
 .sec-sola{margin:26px 0 10px;font-size:17px}
 .e3d-planta3 .e3d-camaras{max-width:54%;flex-wrap:wrap}.e3d-planta3 .e3d-pie{max-width:44%}
 .tq-niv{margin:8px 0 2px;font-size:13.5px;color:#33436b}.tq-niv strong{font-size:18px;color:#0f2763}
+/* Proceso por producto y máquinas en 3D */
+.e3d-proceso .e3d-camaras,.e3d-maquinas .e3d-camaras{max-width:62%;flex-wrap:wrap}.e3d-proceso .e3d-pie,.e3d-maquinas .e3d-pie{max-width:46%}
+.chips-maq{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.chip-maq{display:inline-flex;align-items:center;gap:6px;border:1px solid #cfd9ee;background:#fff;border-radius:99px;padding:5px 11px;font:600 12.5px/1 inherit;color:#33436b;cursor:pointer}
+.chip-maq i{width:9px;height:9px;border-radius:50%;background:#94a3b8}
+.chip-maq.bien i{background:#22c55e}.chip-maq.aviso i{background:#f59e0b}.chip-maq.mal i{background:#ef4444}.chip-maq.info i{background:#8b5cf6}
+.chip-maq.activa{background:#0f2763;color:#fff;border-color:#0f2763}
+.ficha-maq{margin-top:14px;border:1px solid #d4dff3;border-radius:14px;padding:14px 16px;background:#f9fbff}
+.ficha-maq header{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:4px}.ficha-maq h3{margin:0;font-size:16px}
+.ficha-maq .gantt{margin:10px 0}
