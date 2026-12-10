@@ -2,7 +2,7 @@
 // Uso: npm install --no-save three esbuild && node scripts/vendor-three.mjs
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {build} from 'esbuild';
-const fuentes=['public/sie/almacen3d.js','public/sie/transporte3d.js','public/sie/escena-util.js'].map(f=>readFileSync(f,'utf8')).join('\n');
+const fuentes=['public/sie/almacen3d.js','public/sie/camion3d.js','public/sie/escena-util.js'].map(f=>readFileSync(f,'utf8')).join('\n');
 const usadas=[...new Set([...fuentes.matchAll(/THREE\.([A-Za-z0-9_]+)/g)].map(m=>m[1]))].filter(n=>n!=='MathUtils').sort();
 const entrada=`export {${usadas.join(',')},MathUtils} from 'three';\nexport {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';\n`;
 mkdirSync('public/vendor',{recursive:true});

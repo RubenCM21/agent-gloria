@@ -3,6 +3,7 @@ import {esc,soles,num,fecha,dplus,suma,icono,estado,tabla,barra,medidor,hora,suc
 import {corto,lineas,rol,f,chipAgente,nombreAgente,casoActual,relevantes,entradas,reglas,permisos,listaControles,unControl,barraAvance,listaExternos} from './comun.js';
 import {estadoViaje} from './mapa.js';
 import {tabDocumentos,tabHistorial} from './documentos.js';
+import {panelA5} from './tms.js';
 
 const sec=(titulo,cuerpo)=>`<section><h2>${esc(titulo)}</h2>${cuerpo}</section>`;
 const cifras=lista=>`<dl class="cifras chicas">${lista.map(([t,val,nota,tono])=>`<div class="${tono||''}"><dt>${esc(t)}</dt><dd>${esc(val)}</dd>${nota?`<p>${esc(nota)}</p>`:''}</div>`).join('')}</dl>`;
@@ -306,26 +307,7 @@ export function panelA4(v,ui){
   return `${T.html}${ajustes}${T.act==='gen'?'<div class="e3d-marco a4-3d" data-escena="wms"></div>':''}<div id="a4-vivo" class="a4-vivo">${a4Vivo(v,ui)}</div>`;
 }
 
-// ---------- A5 Transporte (TMS) ----------
-export function panelA5(v,ui){
-  const T=pestanas(ui,'a5',[['vivo','En vivo'],['viajes','Viajes'],['flota','Flota'],['rutas','Rutas'],['doc','Documentos'],['his','Historial']],'vivo');
-  let cuerpo;
-  if(T.act==='vivo')cuerpo=`<div class="gps-marco" data-escena="tms"></div>`;
-  else if(T.act==='doc')cuerpo=tabDocumentos(v,ui,'A5');
-  else if(T.act==='his')cuerpo=tabHistorial(v,ui,'A5');
-  else if(T.act==='viajes')cuerpo=sec('Viajes y entregas',tabla([{t:'Entrega'},{t:'Cliente'},{t:'Carga'},{t:'Vehículo'},{t:'Salida'},{t:'Llegada'},{t:'Estado'},{t:'Comprobantes'}],
-      v.envios.map(x=>[`${esc(x.caso)} E${x.n}<br><small>${f(v,x.fecha)}</small>`,esc(x.cliente),`${num(x.carga.cajas)} cajas<br><small>${num(x.carga.kg)} kg, ${x.carga.m3} m³${x.carga.frio?', con frío':''}</small>`,x.placa?esc(x.placa):'—',x.salida||'—',
-        x.llegadaReal?`<strong>${x.llegadaReal}</strong>${x.tarde?' <span class="mal-texto">con atraso</span>':''}<br><small>estimada ${esc(x.llegadaEstimada||'—')}</small>`:esc(x.llegadaEstimada||'—'),estado(x.estado),
-        x.documentos.map(d=>`${esc(d.tipo)}: ${d.id?`<strong>${esc(d.id)}</strong>`:'<small>pendiente</small>'}${d.id?`<br><small>${esc(d.detalle)}</small>`:''}`).join('<br>')]),{vacio:'Sin entregas programadas.'}));
-  else if(T.act==='flota')cuerpo=sec('Flota',`<div class="flota">${v.flota.map(k=>`<article class="vehiculo ${k.estado}"><header><div><h3>${esc(k.placa)}</h3><small>${esc(k.nombre)}, ${esc(k.conductor)}</small></div>${estado(k.estado)}</header>
-      <p class="nota">${num(k.kg)} kg · ${k.m3} m³${k.frio?' · frío':''}</p>
-      ${k.entrega?`<div class="vehiculo-carga"><p><strong>${esc(k.entrega.cliente)}</strong><br><small>${esc(k.entrega.destino)}</small></p>
-        ${medidor(k.entrega.carga.kg,k.kg,{etiqueta:`Peso ${k.entrega.carga.uso.peso} %`})}<small>${k.entrega.carga.cajas} cajas, ${num(k.entrega.carga.kg)} kg</small>
-        <small>Guía ${esc(k.entrega.guia||'—')}, ${esc(k.entrega.ruta)}, sale ${esc(k.entrega.salida)}, llega ${esc(k.entrega.llegada)}</small></div>`:'<p class="vacio">Sin carga asignada.</p>'}</article>`).join('')}</div>`);
-  else cuerpo=sec('Rutas por cliente',v.clientes.filter(c=>v.mapa.rutas[c.id]?.length).map(c=>`<h3>${esc(c.nombre)} <small>ventana ${c.ventana.desde}–${c.ventana.hasta}</small></h3>${tabla([{t:'Ruta'},{t:'Distancia',n:1},{t:'Tiempo',n:1},{t:'Tráfico'},{t:'Rol'}],
-      v.mapa.rutas[c.id].map(r=>[esc(r.nombre),`${r.km} km`,`${r.viajeMin} min`,esc(r.trafico),r.principal?estado('VIGENTE','Establecida'):'Alternativa']))}`).join(''));
-  return `${T.html}${cuerpo}`;
-}
+// ---------- A5 Transporte (TMS): vive en tms.js ----------
 
 // ---------- Contabilidad (estados derivados del libro) ----------
 const ND='<span class="nd" title="Sin partidas registradas: no se inventa">ND</span>';

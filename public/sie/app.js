@@ -6,6 +6,7 @@ import {montarEscenas,escenaViva} from './escenas.js';
 import {a4Vivo} from './agentes.js';
 import {visorDocumento,documentoImprimible} from './documentos.js';
 import {relevantes,VERBOS,nombreCliente} from './comun.js';
+import {hojaIncidencias} from './tms.js';
 
 const $=s=>document.querySelector(s);
 const el={barra:$('#barra'),cab:$('#cabecera'),main:$('#contenido'),chat:$('#chat'),hoja:$('#hoja')};
@@ -397,12 +398,30 @@ document.addEventListener('click',async e=>{
   if(d.avanzar)return accionar('avanzar',d.avanzar==='dia'?{dias:1}:{},'sistema',{mensaje:false}).then(r=>r.ok&&avisar(`Hoy es ${fecha(S.v.hoy)} (${dplus(S.v.d0,S.v.hoy)})`,'info'));
   if(d.reloj)return accionar('reloj_estado',{corriendo:d.reloj==='iniciar'},'sistema',{mensaje:false});
   if(d.decir!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(d.decir);}
-  if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};if(/^ag\w+$/.test(k)&&location.hash!==`#/agente/${k.slice(2)}`){location.hash=`#/agente/${k.slice(2)}`;return;}return pintarContenido();}
+  if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};if(d.a5Ver)S.ui.a5viaje=d.a5Ver;if(/^ag\w+$/.test(k)&&location.hash!==`#/agente/${k.slice(2)}`){location.hash=`#/agente/${k.slice(2)}`;return;}return pintarContenido();}
   if(d.etapa!==undefined){S.ui.etapa=S.ui.etapa===d.etapa?'':d.etapa;return pintarContenido();}
   if(d.verCaso){S.ui.caso=d.verCaso;location.hash='#/';return pintarContenido();}
   if(d.puntos!==undefined)return hojaPuntos();
   if(d.puntoGuardar!==undefined){const r=await accionar('punto_guardar',{nombre:document.querySelector('#punto-nombre')?.value||''},'sistema',{mensaje:false});if(r?.ok)hojaPuntos();return;}
   if(d.puntoVolver){const r=await accionar('punto_volver',{punto:d.puntoVolver},'sistema',{mensaje:false});if(r?.ok){cerrarHoja();avisar(`De vuelta al ${fecha(S.v.hoy)}.`,'info');}return;}
+  if(d.a5Ver){S.ui.a5viaje=d.a5Ver;pintarContenido();escenaViva('tms')?.ver?.(d.a5Ver);return;}
+  if(d.a5Veh){S.ui.a5veh=d.a5Veh;return pintarContenido();}
+  if(d.a5Dia){S.ui.a5dia=d.a5Dia;return pintarContenido();}
+  if(d.a5Inc){S.ui.tab={...(S.ui.tab||{}),a5:'inc'};return pintarContenido();}
+  if(d.a5Simular!==undefined)return abrirHoja(hojaIncidencias(S.v,S.ui));
+  if(d.a5IncTipo!==undefined){
+    const donde=el.hoja.querySelector('[data-a5-donde]')?.value||'';
+    const r=await accionar('simular_incidencia',{tipo:d.a5IncTipo||null,viaje:donde||null},'sistema',{mensaje:false});
+    cerrarHoja();
+    if(r?.ok&&r.resultado){S.ui.tab={...(S.ui.tab||{}),a5:'inc'};avisar(`${r.resultado.nombre}${r.resultado.ubicacion?` · ${r.resultado.ubicacion}`:''}. ${r.resultado.decision||'El TMS la está resolviendo.'}`,'aviso');pintarContenido();}
+    return;
+  }
+  if(d.a5Conx){
+    const r=await accionar('simular_conexion',{fuente:d.a5Conx,caida:d.a5Caida==='1'},'sistema',{mensaje:false});
+    cerrarHoja();
+    if(r?.ok)avisar(d.a5Caida==='1'?'Conexión caída: el TMS sigue con el último dato válido.':'Conexión restablecida.','aviso');
+    return;
+  }
   if(d.simular)return hojaSimular(d.simular);
   if(d.simularTipo){const [ag,tipo]=d.simularTipo.split(':');const r=await accionar('simular',{agente:ag,tipo},'sistema',{mensaje:false});cerrarHoja();if(r?.ok&&r.resultado)avisar(r.resultado.aplicado?`${r.resultado.id}: ${r.resultado.titulo}`:r.resultado.mensaje,'aviso');return;}
   if(d.docBajar){const x=S.v.docs?.find(k=>k.id===d.docBajar);if(x){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([documentoImprimible(S.v,x)],{type:'text/html'}));a.download=`${x.id}.html`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}return;}

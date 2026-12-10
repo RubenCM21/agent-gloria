@@ -30,10 +30,10 @@ Resultado de la última corrida: `npm test` → 345 pruebas, 0 fallas; `npm run 
 | P22 | Picking parcial, FEFO, vida útil; falla de montacargas replanifica | `wms.js`, `tareas.js` | Parcial | FEFO y picking parcial (queda el resto en el rack y una HU nueva pasa al muelle) probados en `sie_piso`; no hay competencia entre tareas por equipo ni falla de montacargas. |
 | P23 | Packing/staging/carga por tiempo y recursos; salida a tránsito | `tareas.js`, `logistica.js` | Parcial | `sie_piso`: el día de la entrega corren picking, packing, verificación, muelle y carga con las tasas de la especificación; el camión sale al terminar la última y salen las paletas del muelle. Personal y equipos son fijos, no se reparten entre varias entregas. |
 | P24 | Capacidad de ubicación/muelle/vehículo; pallets, volumen, peso, frío | `wms.js`, `logistica.js` | Parcial | Capacidad de ubicación y carga por peso/frío probadas (`sie_excepciones`, tres productos); muelles no. |
-| P25 | Ruta sobre red vial, marcador progresivo; bloqueo recalcula ETA | `maestro.js`, `logistica.js`, `public/sie/mapa-gps.js` | Parcial | Marcador progresivo y recalculo de ETA probados. El navegador dibuja calles reales (OpenStreetMap) y rutas por calle con alternativas (OSRM) y mueve el camión sobre ellas; **no se pudo verificar con internet real** (solo con respuestas simuladas). El servidor decide sobre 3 opciones por cliente y el tráfico es sintético. |
+| P25 | Ruta sobre red vial, marcador progresivo; bloqueo recalcula ETA | `tms_red.js`, `tms_plan.js`, `tms_viaje.js`, `tms_inc.js`, `public/sie/tms-mapa.js` | Parcial | Marcador progresivo desde la posición real del camión, cierre de vía y lluvia recalculan desde donde está y la llegada no se adelanta (`sie_a5_obligatorias`, pruebas 17-18, y `tests/ui/a5_navegador.py`). La red es **académica** (23 nodos, 35 tramos), no OpenStreetMap; el mapa de fondo lo carga el navegador y no se pudo verificar con internet real (solo con teselas simuladas). Tráfico, clima y GPS son simulados y se pueden cortar (`tms_ext.js`).
 | P26 | Accidente y falla simultáneos no detienen lo independiente | `motor.js`, `simulador.js` | Cumple | `sie_simulador` («cada módulo genera un hecho… no rompe WMS ni contabilidad»). |
 | P27 | Cambio de fecha valida vida útil y conserva la promesa original | `comercial.js` | Cumple | `sie_excepciones` (leche fresca 70 %, cambio de fecha del cliente). |
-| P28 | GPS llegada sin POD no entrega; POD sin pago no cancela deuda | `logistica.js`, `finanzas.js` | Parcial | Camión llega solo → GPS, acta y factura (probado). Cobro independiente de la entrega probado; el caso «llegada sin POD» no tiene prueba aparte. |
+| P28 | GPS llegada sin POD no entrega; POD sin pago no cancela deuda | `tms_viaje.js`, `finanzas.js` | Cumple | `sie_a5_obligatorias` pruebas 28-30: la llegada por GPS no cierra la entrega; el ePOD sale solo tras descarga y verificación; la factura a crédito sigue pendiente hasta el cobro.
 | P29 | GRE y expediente con ID por pedido/viaje; documentos simulados identificados | `documentos.js` | Parcial | `sie_documentos` (4 pruebas, traza cotización→factura, sello «SIMULADO»). La guía lleva remitente, destinatario con RUC, puntos de partida y llegada, motivo, modalidad, vehículo, conductor y peso; un solo destinatario, sin versiones ni rectificación; no se emite boleta. |
 | P30 | Anticipo y entrega parcial sin duplicar | `finanzas.js` | Cumple | `sie_excepciones` («Anticipo: 40 %…», «la factura lo descuenta»). |
 | P31 | Pago duplicado/no identificado no reduce saldo | `finanzas.js` | Cumple | `sie_excepciones` (abono sin identificar), `sie_contabilidad`. |
@@ -65,3 +65,14 @@ Resultado de la última corrida: `npm test` → 345 pruebas, 0 fallas; `npm run 
 7. **Ventas simuladas de fondo** desactivadas por defecto.
 8. **Tiempos de calidad.** La liberación tarda 7, 14 y 1 día (UHT, evaporada, fresca), según el último mensaje del equipo (refrigerados 24–72 h, UHT 5–7 días, evaporada 7–14 días). La especificación maestra dice 15 días para evaporada; se usó el extremo de 14 y queda anotado. Las pruebas del recorrido 300/200 se movieron a las nuevas fechas.
 9. **Pruebas contra Supabase real** no se corrieron desde el entorno de desarrollo (sin acceso); se verificó el despliegue y `/api/health`.
+
+## A5 Transporte (TMS)
+
+`tests/sie_a5_obligatorias.test.js` tiene 34 pruebas, una por cada comprobación obligatoria del §27 de la especificación del A5 (pedido pequeño sin auxiliar, consolidación, ventanas, vehículo/conductor/auxiliar temporal, incidencias con 12 pasos, falla de frío, sustitución, sobrecostos, carga y descarga progresivas, ePOD, facturación, persistencia, reloj, caída de conexión y real frente a simulado). `tests/ui/a5_navegador.py` cubre el mapa, el 3D y las pestañas en un navegador real.
+
+**Limitaciones declaradas:**
+- La programación firme se arma el día anterior (guía y hoja de ruta); al confirmar el pedido solo se revalida la factibilidad del transporte, sin reservar recursos hasta ese momento.
+- La cotización no deja un registro propio en el TMS: la evaluación vive en las verificaciones del pedido.
+- La red vial es académica; las APIs externas (tráfico, clima, GPS) son simuladas y las teselas del mapa no se pudieron probar con internet real.
+- Con lluvia, el regreso a planta puede cambiar décimas de minuto por el perfil horario del tráfico; las entregas nunca se adelantan.
+- El código 3D del navegador (`camion3d.js`) solo se verifica en el navegador, no en Node.

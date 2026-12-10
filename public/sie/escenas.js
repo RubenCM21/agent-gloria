@@ -1,7 +1,11 @@
 // Las escenas 3D viven fuera del HTML que se repinta cada pocos segundos: se crean una vez y se vuelven a colgar en su lugar.
 const cargadores={
   wms:()=>import('./almacen3d.js').then(m=>m.crearAlmacen3D()),
-  tms:()=>import('./mapa-gps.js').then(m=>m.crearGPS())
+  tms:()=>import('./tms-mapa.js').then(m=>m.crearMapaTMS()),
+  cam3d:()=>Promise.all([import('./camion3d.js'),import('./tms.js')]).then(([m,t])=>{
+    const c=m.crearCamion3D();
+    return {el:c.el,activar:c.activar,pausar:c.pausar,expandido:c.expandido,actualizar(v,S){const d=t.datosCamion(v,S);if(d)c.mostrar(d);}};
+  })
 };
 const vivas={},cargando={};
 
