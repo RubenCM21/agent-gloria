@@ -171,3 +171,70 @@ test('S21. El menú de Abastecimiento ofrece los diez problemas de la especifica
   const w=mundo('normal'),ids=menuSimular(w.s).A3.map(x=>x.id);
   for(const id of ['ganadero','falta_leche','retraso','faltante_envases','entrega','no_conforme','rec_averia','cis_indisponible','incremento_precio','proveedor_indisponible'])assert.ok(ids.includes(id),id);
 });
+
+// ---------- Recursos externos, vista y documentos ----------
+import {RECURSOS_EXTERNOS,contratarRecurso,unidadesLibres,contratosExt,registrarTrabajoExterno,vistaRecursosExternos} from '../lib/sie/recursos_ext.js';
+import {vistaA3} from '../lib/sie/vista_a3.js';
+import {documentos} from '../lib/sie/documentos.js';
+import {vista} from '../lib/sie/vista.js';
+
+test('E1. El catálogo externo cubre los nueve tipos de recurso con capacidad limitada, movilización y costo',()=>{
+  const cats=new Set(RECURSOS_EXTERNOS.map(r=>r.categoria));
+  for(const c of ['Técnicos especializados','Operadores temporales','Repuestos','Máquinas de respaldo','Equipos auxiliares','Capacidad productiva tercerizada','Camiones y conductores','Montacargas','Servicios de instalación y mantenimiento'])assert.ok(cats.has(c),c);
+  const w=mundo('normal'),v=vistaRecursosExternos(w.s);
+  assert.ok(v.catalogo.every(r=>r.capacidad>0&&r.movilizacionMin>0&&r.precio>0&&r.libres===r.capacidad));
+  assert.equal(v.vigentes.length,0);
+});
+
+test('E2. Un recurso se contrata para el intervalo, ocupa capacidad, llega tras su movilización y al terminar deja de estar disponible pero conserva su contrato',()=>{
+  const w=mundo('normal'),t0=w.s.eventos.length;
+  const c=contratarRecurso(w.s,{recurso:'EXT-TEC',unidades:2,horas:6,agente:'PM',motivo:'Refuerzo para una reparación',ref:'OT-X'});
+  assert.equal(c.estado,'MOVILIZANDO');assert.ok(c.total>0);
+  assert.equal(unidadesLibres(w.s,'EXT-TEC',c.desdeAbs,c.hastaAbs),1,'Ocupa 2 de 3 unidades');
+  assert.throws(()=>contratarRecurso(w.s,{recurso:'EXT-TEC',unidades:2,horas:6,agente:'PM',motivo:'Otro'}),/solo tiene 1 de 3/);
+  assert.ok(w.s.contingencias.some(g=>g.id===c.gasto),'El costo queda como gasto para Finanzas');
+  assert.ok(w.s.eventos.slice(t0).some(e=>e.agente==='A3'&&/Contrata/.test(e.titulo)));
+  w.minutos(121);
+  assert.equal(contratosExt(w.s).find(x=>x.id===c.id).estado,'EN_SERVICIO');
+  registrarTrabajoExterno(w.s,c.id,'Cambio de rodamiento y alineación',{cantidad:1});
+  w.minutos(6*60+5);
+  const f=contratosExt(w.s).find(x=>x.id===c.id);
+  assert.equal(f.estado,'FINALIZADO');assert.equal(f.trabajos.length,1);assert.equal(f.total,c.total);
+  const v=vistaRecursosExternos(w.s);
+  assert.equal(v.vigentes.length,0);assert.equal(v.historial[0].id,c.id);
+  assert.equal(v.catalogo.find(r=>r.id==='EXT-TEC').libres,3,'La capacidad vuelve al proveedor');
+});
+
+test('E3. La reparación que refuerza con técnicos externos registra el contrato del servicio',()=>{
+  const w=mundo('normal');
+  let hubo=false;
+  for(const sem of [1,2,3,4,5,6,7,8]){
+    const x=mundo('normal');
+    x.hacer('simular',{agente:'PM',tipo:'falla_grave',semilla:sem},'sistema');x.minutos(10);
+    if((x.s.recursosExt||[]).some(c=>c.recurso==='EXT-TEC'||c.recurso==='EXT-REP')){hubo=true;const c=x.s.recursosExt[0];assert.ok(c.gasto&&c.ref&&c.ref.startsWith('OT'));break;}
+  }
+  assert.ok(hubo,'Alguna falla grave necesita refuerzo o repuesto externo');
+});
+
+test('V3a. La vista de Abastecimiento tiene cuatro componentes, solo operaciones actuales en Compras y lo cerrado en historial',()=>{
+  const w=mundo('normal');
+  const c=proponerCompra(w.s,{material:'MAT-ENV-UHT',cantidad:4000,complemento:true},{actor:'prueba'});
+  contratarRecurso(w.s,{recurso:'EXT-MON',unidades:1,horas:24,agente:'A4',motivo:'Montacargas de respaldo'});
+  const a=vistaA3(w.s);
+  assert.ok(a.insumos.length>=9&&a.recetas.length===3&&a.acopio.tanques.length>0);
+  assert.ok(a.compras.some(x=>x.tipo==='COMPRA'&&x.id===c.id)&&a.compras.some(x=>x.tipo==='CONTRATACION'));
+  assert.ok(a.compras.every(x=>!['RECIBIDA','ANULADA','FINALIZADO','CANCELADO'].includes(x.estado)),'Solo actual y próximo');
+  const i=a.insumos.find(x=>x.id==='MAT-ENV-UHT');assert.ok(i.ficha.proveedores.length>=2&&i.ficha.movimientos);
+  assert.ok(!a.insumos.some(x=>x.id==='MAT-LECHE'),'La leche se gestiona en Acopio');
+  assert.equal(JSON.stringify(vista(w.s,'operador').a3.resumen),JSON.stringify(a.resumen));
+});
+
+test('D1. Los documentos de Abastecimiento salen del estado: solicitud, inspección, contrato y orden de servicio',()=>{
+  const w=mundo('normal'),c=compraLista(w);
+  w.hacer('recibir_compra',{compra:c.id,recibido:4000,aceptado:4000},'almacen');
+  const k=contratarRecurso(w.s,{recurso:'EXT-OPE',unidades:2,horas:8,agente:'A4',motivo:'Cobertura de turno'});
+  const d=documentos(w.s),tipos=new Set(d.map(x=>x.tipo));
+  for(const t of ['Solicitud de compra','Orden de compra','Registro de inspección de insumos','Contrato de servicio externo','Orden de servicio'])assert.ok(tipos.has(t),t);
+  const sc=d.find(x=>x.id===`SC-${c.id}`);assert.ok(sc.tabla&&sc.rel.includes(c.id));
+  assert.ok(d.find(x=>x.id===`OS-${k.id}`).rel.includes(k.id));
+});
