@@ -88,3 +88,14 @@ Resultado de la última corrida: `npm test` → 345 pruebas, 0 fallas; `npm run 
 - Las cisternas de acopio se ven en la Planta 3D, no en el mapa GPS de Transporte.
 - La escena 3D solo se verifica en el navegador (WebGL por software), no en Node; los modelos son geométricos, no escaneados.
 - `tests/ui/wms_tms_navegador.py` y `tests/ui/proceso_wms_navegador.py` están desactualizados desde antes de este cambio.
+
+## Finanzas, Orquestador y actividad automática
+
+`tests/sie_actividad.test.js` (A01–A15; A16 de 90 días con `SIE_LARGO=1`) cubre la generación automática: demanda entera sin domingos, una decisión por versión de cotización, rechazo sin reservas firmes, documentos derivados reales, reproducibilidad por semilla, recarga sin volver a sortear, avance fino igual a salto, pausa y reanudación, libro y balance cuadrados tras 30 días y ningún incidente extraordinario sin *Simular*. `tests/sie_torre_finanzas.test.js` (T01–T15) cubre torre de control (flujo solo con traspasos reales, trazabilidad, incidencias combinadas con estados, hitos cronológicos), simulaciones de morosidad y de liquidez, antigüedad de saldos que suma las cuentas por cobrar, indicadores con fórmula y fuente, programación de pagos y asistente (respuestas con referencias; lo desconocido declara su límite). `tests/ui/orquestacion_finanzas_navegador.py` recorre las 8 pestañas de cada agente en un navegador real (20 comprobaciones).
+
+**Limitaciones declaradas:**
+- Faltan: activos fijos y depreciación, gastos operativos por centro de costo, módulo tributario, reasignación de presupuesto y costeo por OP al detalle; las inversiones por reemplazo todavía no pasan a Finanzas.
+- El asistente no usa DeepSeek: son consultas deterministas (decisión deliberada para no inventar cifras). La clave de DeepSeek vive solo en Vercel (`DEEPSEEK_API_KEY`) y la usa el chat comercial.
+- Con muchas incidencias simultáneas, el replaneamiento (`balanceMateriales`/`capacidad`) es lento (varios segundos por avance de horas); el estado crece (la bitácora `eventos` no tiene tope; ≈5 MB tras 30 días simulados).
+- La calibración de la demanda (5 solicitudes/día hábil, 80/15/5) es una referencia del curso, no un dato de Gloria.
+- `tests/ui/wms_tms_navegador.py` y `tests/ui/proceso_wms_navegador.py` siguen desactualizados.

@@ -1,0 +1,139 @@
+// Centro de control empresarial del Orquestador (A0). Seis componentes más el asistente y la operación del pedido:
+// Estado general · Flujo empresarial · Procesos activos · Incidencias y soluciones · Decisiones · Historial y documentos.
+// Todo viene de v.torre (estado real). No hay animaciones de comunicación sin un traspaso real que las respalde.
+import {esc,soles,num,fecha,estado,tabla,sucesos} from './ui.js';
+import {relevantes} from './comun.js';
+import {tabDocumentos} from './documentos.js';
+
+const TABS=[['general','Estado general'],['flujo','Flujo empresarial'],['procesos','Procesos activos'],['incidencias','Incidencias y soluciones'],['decisiones','Decisiones'],['historial','Historial y documentos'],['asistente','Asistente'],['operacion','Operación y sistemas']];
+const nav=ui=>{const act=(ui.tab||{}).agA0||'general';
+  return {act,html:`<nav class="pestanas" role="tablist" aria-label="Orquestador">${TABS.map(([k,t])=>`<button role="tab" data-tab="agA0:${k}" aria-selected="${k===act}">${esc(t)}</button>`).join('')}</nav>`};};
+const sec=(titulo,cuerpo,nota='')=>`<section><h2>${esc(titulo)}</h2>${nota?`<p class="nota-panel">${esc(nota)}</p>`:''}${cuerpo}</section>`;
+const cifras=lista=>`<dl class="cifras chicas">${lista.map(([t,val,nota,tono])=>`<div class="${tono||''}"><dt>${esc(t)}</dt><dd>${esc(val)}</dd>${nota?`<p>${esc(nota)}</p>`:''}</div>`).join('')}</dl>`;
+const ver=(tipo,id,txt='Ver trazabilidad')=>`<button class="boton suave chico" data-traza="${esc(tipo)}:${esc(id)}">${esc(txt)}</button>`;
+const ETIQ={DETECTADO:'Detectado',EN_EVALUACION:'En evaluación',SOLUCION_SELECCIONADA:'Solución seleccionada',RECURSOS_COMPROMETIDOS:'Recursos comprometidos',EN_EJECUCION:'En ejecución',RESUELTO:'Resuelto',SIN_SOLUCION_FACTIBLE:'Sin solución factible',CERRADO:'Cerrado'};
+
+// ---------- 1. Estado general ----------
+function general(v){
+  const g=v.torre.general,a=g.actividad,r=g.reloj;
+  const proximos=(a.proximos||[]).slice(0,6);
+  const NOMBRE={SIM_SOLICITUD:'Solicitud de un cliente',SIM_RESPUESTA:'Respuesta a una cotización',SIM_COBRO:'Cobro de una factura',SIM_ABONO:'Abono previo del cliente'};
+  return `${cifras([['Agentes activos',`${g.agentesActivos} de ${g.agentesTotal}`,'con actividad en las últimas 24 h simuladas'],['Procesos en ejecución',g.enEjecucion,`${g.cotizando} cotizando · ${g.completados} completados`],
+      ['Pedidos en riesgo',g.enRiesgo.length,g.enRiesgo.length?'ver abajo':'ninguno',g.enRiesgo.length?'mal':'bien'],['Incidencias activas',g.incidenciasActivas,g.incidenciasActivas?'ver Incidencias':'ninguna',g.incidenciasActivas?'mal':'bien'],
+      ['Caja',soles(g.caja),g.restricciones.length?`${g.restricciones.length} restricción(es)`:'sin restricciones',g.restricciones.length?'aviso':'bien'],
+      ['Reloj global',`${fecha(r.fecha)} ${r.hora}`,r.corriendo?`en marcha a ${r.vel}×`:'en pausa',r.corriendo?'bien':'aviso']])}
+    ${sec('La empresa funciona sola',`<div class="auto-caja ${a.activa?'activa':''}">
+      <p>${a.activa===undefined||a.activa===false&&!a.semilla?'La actividad automática no está activada.':a.activa?'<strong>Actividad automática encendida.</strong> Los clientes piden, responden y pagan solos; tú solo intervienes para descargar, simular problemas o confirmar alguna decisión.':'<strong>Actividad automática en pausa.</strong> No entran solicitudes nuevas; lo ya programado se conserva.'}</p>
+      ${a.semilla!==undefined?`<dl class="cifras chicas"><div><dt>Solicitudes</dt><dd>${a.contadores.solicitudes}</dd><p>desde el ${fecha(a.desde)}</p></div><div><dt>Aceptadas / modificadas / rechazadas</dt><dd>${a.contadores.aceptadas} / ${a.contadores.modificadas} / ${a.contadores.rechazadas}</dd></div>
+        <div><dt>Pedidos creados</dt><dd>${a.contadores.pedidos}</dd></div><div><dt>Cobros aplicados</dt><dd>${a.contadores.cobros}</dd><p>${a.pendientes} acontecimientos programados</p></div></dl>`:''}
+      <div class="en-linea"><button class="boton ${a.activa?'suave':''}" data-actividad="${a.semilla===undefined?'activar':a.activa?'pausar':'reanudar'}">${a.semilla===undefined?'Activar actividad automática':a.activa?'Pausar actividad':'Reanudar actividad'}</button>
+        ${a.semilla!==undefined?`<small>Semilla ${a.semilla}: con la misma semilla y el mismo estado se repiten los mismos acontecimientos. Demanda de referencia: ${a.demanda} solicitudes por día hábil.</small>`:''}</div>
+      ${a.fallosInesperados?`<p class="nota mal">Hay ${a.fallosInesperados} fallo(s) inesperado(s) en la actividad automática; la empresa siguió funcionando.</p>`:''}</div>`,
+      'Solo variabilidad normal: cantidades, horarios, aceptación de cotizaciones y pagos. Las averías, bloqueos o morosidad extraordinaria ocurren únicamente con «Simular».')}
+    ${proximos.length?sec('Próximos acontecimientos automáticos',tabla([{t:'Cuándo'},{t:'Qué'},{t:'Detalle'}],proximos.map(p=>[`${fecha(p.fecha)} ${esc(p.hora)}`,esc(NOMBRE[p.tipo]||p.tipo),esc(p.cliente||p.caso||p.factura||'')]))):''}
+    ${g.enRiesgo.length?sec('Pedidos en riesgo',tabla([{t:'Caso'},{t:'Motivo'},{t:''}],g.enRiesgo.map(x=>[esc(x.caso),esc(x.motivo),ver('pedido',x.caso)]))):''}
+    ${g.restricciones.length?sec('Restricciones financieras',`<ul class="lista-simple">${g.restricciones.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`):''}`;
+}
+
+// ---------- 2. Flujo empresarial ----------
+const POS={A0:[330,170],A1:[90,60],A2:[330,40],A3:[570,60],PM:[610,170],QM:[570,280],A4:[330,300],A5:[90,280],A6:[50,170]};
+function flujo(v,ui){
+  const F=v.torre.flujo,sel=ui.a0nodo||'';
+  const max=Math.max(1,...F.aristas.map(a=>a.n));
+  const arista=a=>{const p=POS[a.de],q=POS[a.para];if(!p||!q)return '';
+    const mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2;
+    return `<g class="arista ${sel&&(a.de===sel||a.para===sel)?'resalta':''}"><line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke-width="${1+a.n/max*4}" marker-end="url(#flecha)"><title>${esc(a.de)} → ${esc(a.para)}: ${a.n} traspaso(s). Último: ${esc(a.titulo||'')}</title></line><text x="${mx}" y="${my-4}" text-anchor="middle">${a.n}</text></g>`;};
+  const nodo=n=>{const [x,y]=POS[n.id];return `<g class="nodo ${n.eventos?'activo':''} ${sel===n.id?'sel':''}" data-ui="a0nodo:${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.nombre)}"><circle cx="${x}" cy="${y}" r="24"/><text x="${x}" y="${y+4}" text-anchor="middle" class="id">${esc(n.id)}</text>
+    <text x="${x}" y="${y+40}" text-anchor="middle" class="nom">${esc(n.nombre)}</text></g>`;};
+  const recientes=v.orquestador.mensajes.filter(m=>m.para).slice(0,14);
+  return `${sec('Conexiones entre agentes',`<p class="nota-panel">${esc(F.nota)}</p>
+    <svg class="grafo-flujo" viewBox="0 0 660 340" role="img" aria-label="Traspasos entre agentes en las últimas 24 horas simuladas"><defs><marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+      ${F.aristas.map(arista).join('')}${F.nodos.map(nodo).join('')}</svg>
+    ${sel?`<p class="nota">Resaltando los traspasos de ${esc(F.nodos.find(n=>n.id===sel)?.nombre||sel)}. Vuelve a tocar el nodo para quitar el resalte.</p>`:''}`)}
+    ${sec('Últimos traspasos y dependencias',recientes.length?`<ol class="traspasos">${recientes.map(m=>`<li class="n-${esc(m.nivel)}"><span class="de-para"><b class="chip-destino">${esc(m.de)}</b> → <b class="chip-destino">${esc(m.para)}</b></span> <small>${fecha(m.fecha)}</small>
+        <details><summary>${esc(m.titulo)}</summary><p>${esc(m.detalle||'')}</p></details></li>`).join('')}</ol>`:'<p class="vacio">Todavía no hay traspasos. Aparecerán aquí cuando un agente le pase trabajo a otro.</p>')}
+    ${sec('Quién espera a quién',tabla([{t:'Caso'},{t:'Paso'},{t:'Agente'},{t:'Espera a'},{t:'Qué falta'}],v.orquestador.esperas.slice(0,15).map(e=>[esc(e.caso||'General'),esc(e.etapa),esc(e.agente),esc(e.quien),esc(e.que)]),{vacio:'Nada está en espera: todo avanza.'}))}`;
+}
+
+// ---------- 3. Procesos activos y trazabilidad ----------
+const TIPOS=[['pedido','Pedidos y cotizaciones'],['compra','Compras'],['op','Órdenes de producción'],['entrega','Entregas'],['factura','Facturas'],['cobro','Cobros']];
+function trazaHtml(v,ui){
+  const z=ui.traza;if(!z)return '';
+  return `<section class="traza"><h2>Trazabilidad: ${esc(z.titulo)} ${estado(z.estado)}</h2>
+    <dl class="cifras chicas">${(z.resumen||[]).map(([k,val])=>`<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl>
+    ${z.documentos.length?`<h3>Documentos de la cadena</h3>${tabla([{t:'Documento'},{t:'Número'},{t:'Detalle'}],z.documentos.map(d=>[esc(d[0]),esc(d[1]),esc(d[2]||'')]))}`:''}
+    <h3>Línea de tiempo</h3>${z.pasos.length?`<ol class="linea-tiempo">${z.pasos.map(p=>`<li class="n-${esc(p.nivel)}"><time>${fecha(p.fecha)}</time><div><p><b>${esc(p.agente)}</b>${p.para?` → <b>${esc(p.para)}</b>`:''} ${esc(p.titulo)}</p>${p.detalle?`<small>${esc(p.detalle)}</small>`:''}${p.actor?`<small> · ${esc(p.actor)}</small>`:''}</div></li>`).join('')}</ol>`:'<p class="vacio">Sin registros asociados todavía.</p>'}
+    <button class="boton suave" data-ui="a0traza:">Cerrar</button></section>`;
+}
+function procesos(v,ui){
+  const P=v.torre.procesos,act=ui.a0tipo||'pedido',lista=P[act]||[];
+  return `<div class="chips">${TIPOS.map(([k,t])=>`<button class="chip ${k===act?'sel':''}" data-ui="a0tipo:${k}" aria-pressed="${k===act}">${esc(t)} <small>${(P[k]||[]).length}</small></button>`).join('')}</div>
+    ${trazaHtml(v,ui)}
+    ${sec(TIPOS.find(x=>x[0]===act)[1],tabla([{t:'Proceso'},{t:'Estado'},{t:'Detalle'},{t:'Fecha'},{t:'Monto',n:1},{t:''}],lista.map(p=>[esc(p.titulo)+(p.auto?' <span class="chip-sim">auto</span>':''),estado(p.estado),esc(p.detalle),fecha(p.fecha),p.monto===null||p.monto===undefined?'—':soles(p.monto),ver(p.tipo,p.id)]),{vacio:'Todavía no hay procesos de este tipo.'}),'Se muestran los 25 más recientes. Elige uno para ver su trazabilidad completa.')}`;
+}
+
+// ---------- 4. Incidencias y soluciones ----------
+function lineaEstados(i){
+  const hechos=new Set(i.hitos.map(h=>h.estado)),orden=['DETECTADO','EN_EVALUACION','SOLUCION_SELECCIONADA','RECURSOS_COMPROMETIDOS','EN_EJECUCION','RESUELTO','CERRADO'];
+  const lista=hechos.has('SIN_SOLUCION_FACTIBLE')?[...orden.slice(0,5),'SIN_SOLUCION_FACTIBLE',...orden.slice(5)]:orden;
+  return `<ol class="estados-inc" aria-label="Línea de estados">${lista.map(e=>{const h=i.hitos.find(x=>x.estado===e);
+    return `<li class="${h?'hecho':''} ${i.estado===e?'actual':''} ${e==='SIN_SOLUCION_FACTIBLE'?'sinsol':''}"><span class="punto"></span><b>${esc(ETIQ[e])}</b>${h?`<small>${fecha(h.fecha)}</small><small>${esc(h.detalle||'')}</small>`:'<small>pendiente</small>'}</li>`;}).join('')}</ol>`;
+}
+function detalleInc(v,i){
+  return `<section class="expediente"><h3>${esc(i.id)}: ${esc(i.nombre)}</h3>
+    <p class="nota">${esc(i.estado==='RESUELTO'||i.estado==='CERRADO'?'La incidencia se resolvió porque todos sus hechos quedaron resueltos, no porque exista una propuesta.':'Una propuesta no cuenta como resolución: la incidencia sigue abierta hasta que sus hechos se cierran.')}</p>
+    ${lineaEstados(i)}
+    ${tabla([{t:'Hecho'},{t:'Agente'},{t:'Qué pasó'},{t:'Estado'}],i.hechos.map(h=>[esc(h.id),esc(h.agenteNombre),`${esc(h.titulo)}<br><small>${esc(h.detalle||'')}</small>`,estado(h.estado==='RESUELTO'?'CERRADO':'PENDIENTE',h.estado==='RESUELTO'?'Resuelto':'Abierto')]))}
+    ${i.omitidas.length?`<p class="nota">No elegibles con el estado actual (no se inventaron recursos): ${esc(i.omitidas.join('; '))}.</p>`:''}
+    <div class="dos"><div><h4>Evaluaciones de los módulos</h4>${i.evaluaciones.length?`<ul class="lista-simple">${i.evaluaciones.map(e=>`<li><b>${esc(e.agente)}</b> ${esc(e.titulo)}</li>`).join('')}</ul>`:'<p class="vacio">Aún sin evaluaciones.</p>'}</div>
+      <div><h4>Soluciones ejecutadas</h4>${i.soluciones.length?`<ul class="lista-simple">${i.soluciones.map(e=>`<li><b>${esc(e.agente)}</b> ${esc(e.titulo)}</li>`).join('')}</ul>`:'<p class="vacio">Aún no hay una solución ejecutada.</p>'}</div></div>
+    ${i.descartadas.length?`<h4>Alternativas descartadas o bloqueos</h4><ul class="lista-simple">${i.descartadas.map(e=>`<li><b>${esc(e.agente)}</b> ${esc(e.titulo)}: ${esc(e.detalle||'')}</li>`).join('')}</ul>`:''}
+    ${cifras([['Costo registrado',soles(i.costo.registrado),i.costo.nota],['Gastos de terceros',soles(i.costo.gastos)],['Compras nuevas',soles(i.costo.compras)],['Resultado efectivo',i.resultado||'En curso']])}
+    </section>`;
+}
+function incidencias(v,ui){
+  const I=v.torre.incidencias,sel=I.combinadas.find(x=>x.id===ui.a0inc)||I.combinadas[0];
+  return `${sec('Simular',`<p class="nota-panel">Provoca varios hechos a la vez con datos reales. Los módulos responden con sus propias reglas; Orquestación solo coordina y registra. Un componente que hoy no es posible se omite.</p>
+      <ul class="menu-sim combos">${I.menu.map(c=>`<li><button class="boton ${c.id==='aleatoria'?'':'suave'}" data-combo="${esc(c.id)}" ${c.elegible?'':'disabled'}>${esc(c.nombre)}</button>
+        ${c.partes.length?`<small>${c.partes.map(p=>`${p.ok?'✔':'✖'} ${esc(p.agenteNombre)}${p.ok?'':` (${esc(p.falta||'no disponible')})`}`).join(' · ')}</small>`:'<small>Elige al azar 2 o 3 hechos posibles hoy, de agentes distintos.</small>'}</li>`).join('')}</ul>`)}
+    ${I.combinadas.length?`<div class="chips">${I.combinadas.map(i=>`<button class="chip ${sel&&i.id===sel.id?'sel':''}" data-ui="a0inc:${esc(i.id)}">${esc(i.id)} · ${esc(ETIQ[i.estado])}</button>`).join('')}</div>${sel?detalleInc(v,sel):''}`:'<p class="vacio">Todavía no hay incidencias combinadas.</p>'}
+    ${sec('Hechos simulados desde un solo agente',tabla([{t:'Código'},{t:'Fecha'},{t:'Agente'},{t:'Qué pasó'},{t:'Estado'}],I.sueltas.slice(0,15).map(x=>[esc(x.id),fecha(x.fecha),esc(x.agenteNombre),`${esc(x.titulo)}<br><small>${esc(x.detalle||'')}</small>`,estado(x.estado==='RESUELTO'?'CERRADO':'PENDIENTE',ETIQ[x.estado])]),{vacio:'Ninguno todavía. Cada agente tiene su botón «Simular un hecho».'}))}`;
+}
+
+// ---------- 5. Decisiones ----------
+function decisiones(v){
+  const D=v.torre.decisiones;
+  return `${sec('Decisiones empresariales',tabla([{t:'Fecha'},{t:'Agente'},{t:'Decisión'},{t:'Quién'},{t:'Justificación'},{t:''}],D.decisiones.slice(0,40).map(d=>[fecha(d.fecha),esc(d.agente),`${esc(d.titulo)}<br><small>${esc(d.detalle||'')}</small>`,esc(d.actor||'Regla automática'),esc(d.regla||''),d.caso?ver('pedido',d.caso,'Caso'):'']),{vacio:'Todavía no hay decisiones registradas.'}),'Cada decisión conserva quién la tomó (una persona o la regla que la aplicó), su justificación y el caso asociado.')}
+    ${sec('Decisiones de personas (controles)',tabla([{t:'Control'},{t:'Estado'},{t:'Quién decidió'},{t:'Detalle'}],D.aprobaciones.map(a=>[esc(a.titulo),estado(a.estado),esc(a.actor||''),esc(a.detalle||'')]),{vacio:'Ninguna decisión de personas todavía.'}))}`;
+}
+
+// ---------- 6. Historial y documentos ----------
+function historial(v,ui){
+  const fin=['CERRADO','ENTREGADA','PAGADA','APLICADO','RECIBIDA','TERMINADO','FACTURADA','COBRADA'];
+  const terminados=['pedido','compra','op','factura'].flatMap(t=>(v.torre.procesos[t]||[]).filter(p=>fin.includes(p.estado)).slice(0,6));
+  return `${sec('Eventos recientes',sucesos(relevantes(v.eventos).slice(-30).reverse(),v.agentes,'Todavía no hay eventos.'))}
+    ${sec('Procesos terminados',tabla([{t:'Proceso'},{t:'Estado'},{t:'Fecha'},{t:''}],terminados.map(p=>[esc(p.titulo),estado(p.estado),fecha(p.fecha),ver(p.tipo,p.id,'Expediente')]),{vacio:'Aún no terminó ningún proceso.'}))}
+    ${sec('Expedientes de incidencias',tabla([{t:'Código'},{t:'Incidencia'},{t:'Estado'},{t:'Costo'}],v.torre.incidencias.combinadas.map(i=>[`<button class="enlace-doc" data-tab="agA0:incidencias" data-ui="a0inc:${esc(i.id)}">${esc(i.id)}</button>`,esc(i.nombre),esc(ETIQ[i.estado]),soles(i.costo.registrado)]),{vacio:'Sin incidencias combinadas.'}))}
+    ${sec('Documentos',tabDocumentos(v,ui,'A0'))}`;
+}
+
+// ---------- 7. Asistente ----------
+const EJEMPLOS=['¿Cuánto dinero tenemos disponible?','¿Qué facturas están pendientes?','¿Qué pedidos están en riesgo?','¿Qué productos son más rentables?','¿Por qué disminuyó la rentabilidad?','¿Qué sucedería si aumenta la demanda?','¿Por qué no se compró una máquina nueva?'];
+const REF_TRAZA={pedido:'pedido',op:'op',compra:'compra',factura:'factura'};
+function asistente(v,ui){
+  const r=ui.consulta;
+  return `${sec('Pregunta a la empresa',`<p class="nota-panel">Respuestas verificables: cada dato sale de un registro (documento, fecha, valor). Si falta información, te lo digo; no invento.</p>
+    <form class="en-linea" data-forma="consulta"><label class="oculto" for="q-asistente">Pregunta</label><input id="q-asistente" name="pregunta" type="text" maxlength="300" placeholder="Ej.: ¿Qué pedidos están en riesgo?" value="${esc(ui.pregunta||'')}" autocomplete="off"><button class="boton" ${ui.consultando?'disabled':''}>${ui.consultando?'Consultando…':'Preguntar'}</button></form>
+    <div class="chips">${EJEMPLOS.map(x=>`<button class="chip" data-ejemplo="${esc(x)}">${esc(x)}</button>`).join('')}</div>`)}
+    ${r?`<section class="respuesta"><h2>${esc(r.titulo)}</h2><p class="nota">Consultado el ${fecha(r.fecha)}</p>
+      ${r.hechos.length?`<ul class="lista-simple">${r.hechos.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>`:''}
+      ${r.limite?`<p class="nota aviso"><strong>Límite de la respuesta:</strong> ${esc(r.limite)}</p>`:''}
+      ${r.refs?.length?`<h3>Referencias</h3><div class="chips">${r.refs.map(x=>REF_TRAZA[x.tipo]?`<button class="chip" data-traza="${esc(x.tipo)}:${esc(x.id)}" data-tab="agA0:procesos">${esc(x.id)}${x.fecha?` · ${fecha(x.fecha)}`:''}</button>`:`<span class="chip">${esc(x.tipo)} ${esc(x.id)}${x.valor!==undefined?` · ${num(x.valor)}`:''}</span>`).join('')}</div>`:''}
+      ${r.ejemplos?.length?`<h3>Puedes preguntar</h3><div class="chips">${r.ejemplos.map(x=>`<button class="chip" data-ejemplo="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}</section>`:''}`;
+}
+
+export function panelOrquestacion(v,ui,operacion){
+  const T=nav(ui);
+  const cuerpo={general:()=>general(v),flujo:()=>flujo(v,ui),procesos:()=>procesos(v,ui),incidencias:()=>incidencias(v,ui),decisiones:()=>decisiones(v),historial:()=>historial(v,ui),asistente:()=>asistente(v,ui),operacion:()=>operacion}[T.act]();
+  return `${T.html}${cuerpo}`;
+}

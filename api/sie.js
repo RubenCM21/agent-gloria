@@ -3,6 +3,9 @@ import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {ESCENARIOS} from '../lib/sie/maestro.js';
 import {nuevaSesion,tick} from '../lib/sie/orquestador.js';
 import {ejecutar} from '../lib/sie/motor.js';
+import {activarActividad} from '../lib/sie/actividad.js';
+import {traza} from '../lib/sie/torre.js';
+import {responder} from '../lib/sie/asistente.js';
 import {ROLES} from '../lib/sie/base.js';
 import {conSesion} from '../lib/sie/persistencia.js';
 import {vista} from '../lib/sie/vista.js';
@@ -47,7 +50,9 @@ export default async function handler(req,res){
       const salida=await conSesion(sesion,s=>{
         // El reloj de simulación corre solo si está en marcha; lo que avanza sin guardarse se recalcula igual en la siguiente consulta.
         const copia=structuredClone(s);
-        if(tick(copia,Date.now())){avisarCliente(s,copia);return {estado:copia,salida:vista(copia,rol)};}
+        const migrada=!copia.actividad;                // una sesión guardada antes de la actividad automática se incorpora una sola vez
+        if(migrada)activarActividad(copia);
+        if(tick(copia,Date.now())||migrada){avisarCliente(s,copia);return {estado:copia,salida:vista(copia,rol)};}
         return {salida:vista(copia,rol)};
       });
       return respuesta(res,200,{ok:true,vista:salida});
@@ -59,7 +64,9 @@ export default async function handler(req,res){
 
     if(accion==='reiniciar'){
       const escenario=ESCENARIOS[params.escenario]?params.escenario:'libre';
-      const salida=await conSesion(sesion,()=>{const s=nuevaSesion(escenario);return {estado:s,salida:vista(s,rol)};});
+      const salida=await conSesion(sesion,previo=>{
+        // Reinicio explícito: conserva los parámetros de la actividad automática (semilla y configuración) salvo que se indiquen otros.
+        const s=nuevaSesion(escenario,{auto:true,semilla:params.semilla??previo?.actividad?.semilla,config:previo?.actividad?.config});return {estado:s,salida:vista(s,rol)};});
       return respuesta(res,200,{ok:true,vista:salida});
     }
     if(accion==='chat'){
@@ -78,6 +85,17 @@ export default async function handler(req,res){
       });
       if(!hechos)falla('Aún no hay un caso que resumir.');
       return respuesta(res,200,{ok:true,resumen:{...await redactarResumen(hechos),hechos}});
+    }
+    if(accion==='traza'){
+      const salida=await conSesion(sesion,s=>({salida:traza(s,String(params.tipo||''),String(params.id||''))}));
+      return respuesta(res,200,{ok:true,resultado:salida});
+    }
+    if(accion==='consultar'){
+      const pregunta=typeof params.pregunta==='string'?params.pregunta.trim().slice(0,300):'';
+      if(pregunta.length<4)falla('Escribe una pregunta de al menos 4 letras.');
+      const r=await conSesion(sesion,s=>({salida:responder(s,pregunta)}));
+      // Respuesta 100 % verificable: cada afirmación sale de un registro. No se pasa por un modelo de lenguaje para no arriesgar cifras inventadas.
+      return respuesta(res,200,{ok:true,resultado:r});
     }
     if(accion==='genealogia'){
       const salida=await conSesion(sesion,s=>({salida:genealogia(s,params.lote)}));
