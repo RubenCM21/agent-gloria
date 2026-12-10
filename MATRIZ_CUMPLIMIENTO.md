@@ -76,3 +76,15 @@ Resultado de la última corrida: `npm test` → 345 pruebas, 0 fallas; `npm run 
 - La red vial es académica; las APIs externas (tráfico, clima, GPS) son simuladas y las teselas del mapa no se pudieron probar con internet real.
 - Con lluvia, el regreso a planta puede cambiar décimas de minuto por el perfil horario del tráfico; las entregas nunca se adelantan.
 - El código 3D del navegador (`camion3d.js`) solo se verifica en el navegador, no en Node.
+
+## Planeamiento, Abastecimiento, Producción, Calidad y Mantenimiento (pruebas obligatorias)
+
+`tests/sie_obligatorias.test.js` tiene las 42 pruebas obligatorias O01–O42 (§63 de la especificación): lotes bloqueados y reasignación, emergencias y agrupación, ampliación de horario, capacidad externa y maquila, simulación de conflicto, ejecución progresiva, preventivo, correctivo, MTBF/MTTR, reemplazo, compra de repuestos, vehículos, liberación sanitaria, WMS, costos y documentos, reloj y simultaneidad. Resultado: 42/42; el conjunto completo (`npm test`) pasa 544/544.
+`tests/sie_planta3d.test.js` valida la forma de la vista 3D. `tests/ui/planta3d_navegador.py` recorre en un navegador real la Planta 3D, el Modelo de decisión y Abastecimiento (20 comprobaciones).
+
+**Limitaciones declaradas:**
+- La marca «habitual» y la política de cuarentena operan solo sobre el stock libre; el modelo antiguo de `comprometido` convive con el nuevo.
+- Las inversiones por reemplazo todavía no pasan a Finanzas (Finanzas y Orquestador quedan para la fase siguiente).
+- Las cisternas de acopio se ven en la Planta 3D, no en el mapa GPS de Transporte.
+- La escena 3D solo se verifica en el navegador (WebGL por software), no en Node; los modelos son geométricos, no escaneados.
+- `tests/ui/wms_tms_navegador.py` y `tests/ui/proceso_wms_navegador.py` están desactualizados desde antes de este cambio.
