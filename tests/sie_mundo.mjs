@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {nuevaSesion,automatizar} from '../lib/sie/orquestador.js';
 import {ejecutar} from '../lib/sie/motor.js';
 import {sumarDias} from '../lib/rules.js';
+import {tms} from '../lib/sie/tms_flota.js';
 
 export function mundo(escenario='faltante'){
   const w={s:nuevaSesion(escenario)};
@@ -35,6 +36,19 @@ export function mundo(escenario='faltante'){
   // Reloj fino: llega a una fecha y hora exactas sin pasar de largo (por ejemplo, justo después de que sale el camión).
   w.hastaHora=(fecha,hora)=>w.hacer('reloj_hasta',{fecha,hora},'sistema');
   w.minutos=m=>w.hacer('reloj_avanzar',{minutos:m},'sistema');
+  // Avanza el reloj fino hasta el instante en que la entrega sale de la planta (la salida la decide el viaje, no una hora fija).
+  // Avanza el reloj fino hasta que el viaje de la entrega entra en la fase indicada (por ejemplo DESCARGA).
+  w.hastaFase=(tipo,n=1,{tope=1500}={})=>{
+    const fase=()=>{const t=tms(w.s).viajes.find(v=>v.paradas.some(q=>q.id===`${w.caso().id}:${n}`));return t?.plan.fases[Math.min(t.cursor,t.plan.fases.length-1)]?.tipo;};
+    for(let i=0;i<tope&&fase()!==tipo;i++)w.minutos(1);
+    assert.equal(fase(),tipo,`El viaje debía llegar a ${tipo}`);
+  };
+  w.salida=(n=1,{tope=900}={})=>{
+    const previo=sumarDias(w.entrega(n).fecha,-1);if(previo>w.s.hoy)w.hasta(previo);   // llega al día anterior y de ahí avanza en minutos
+    for(let i=0;i<tope&&w.entrega(n)?.estado!=='EN_RUTA';i++)w.minutos(5);
+    assert.equal(w.entrega(n)?.estado,'EN_RUTA',`La entrega ${n} debía salir`);
+    return w.entrega(n);
+  };
   return w;
 }
 export const PEDIDO_300=w=>({lineas:[{producto:'PRD-001',cajas:300}],fecha:w.d(3),descuento:8,pago:'CREDITO'});

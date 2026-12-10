@@ -364,7 +364,7 @@ test('Guía antes de la salida: el camión no parte sin guía y sin terminar la 
   const carga=e.piso.tareas.at(-1);
   hastaAbs(w,carga.iniAbs+1);
   assert.notEqual(w.entrega(1).estado,'EN_RUTA','Con la carga en curso no sale');
-  hastaAbs(w,carga.finAbs+5);
+  hastaAbs(w,carga.finAbs+10);   // registro del viaje (5 min) y salida
   const f=w.entrega(1);
   assert.equal(f.estado,'EN_RUTA');
   assert.match(f.guia.id,/^T001-\d{6}$/,'La guía existe y tiene numeración propia');

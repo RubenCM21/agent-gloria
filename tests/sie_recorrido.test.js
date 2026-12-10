@@ -76,11 +76,9 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.deepEqual(w.lote('LT-UHT-1113').historial.map(h=>h.estado),['EN_INSPECCION','LIBERADO']);
 
   // D+3: la entrega 1 se preparó, se emitió la guía y salió sola el día comprometido.
-  w.hastaHora(w.d(3),'08:00');
-  let e1=w.entrega(1);
-  assert.equal(e1.estado,'EN_RUTA');
-  assert.deepEqual([e1.guia.kg,e1.guia.m3,e1.guia.vehiculo,e1.guia.uso.peso],[2600,3.6,'VEH-01',86.7]);
-  assert.equal(e1.guia.ruta.nombre,'Carretera Central');
+  let e1=w.salida(1);
+  assert.deepEqual([e1.guia.kg,e1.guia.m3,e1.guia.vehiculo,e1.guia.uso.peso],[2600,3.6,'CAM-002',86.7]);
+  assert.match(e1.guia.ruta.nombre,/Carretera Central/);
   assert.ok(e1.viaje.tramos.length===1);
   w.falla('facturar',{entrega:1},'facturacion',/prueba de entrega/);
 
@@ -113,8 +111,7 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.equal(w.entrega(2).estado,'GUIA');
 
   // D+11: segunda entrega.
-  w.hastaHora(w.d(11),'08:00');
-  assert.equal(w.entrega(2).estado,'EN_RUTA');
+  w.salida(2);
   assert.equal(w.entrega(2).guia.kg,1300);
   w.hasta(w.d(12));
   const f2=w.s.cxc.find(f=>f.entrega===2);

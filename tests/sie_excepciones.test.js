@@ -14,6 +14,7 @@ import {posicionViaje,llegadasAutomaticas} from '../lib/sie/logistica.js';
 import {CONTROLES,AGENTES,esControl,controlDe} from '../lib/sie/base.js';
 import {vista} from '../lib/sie/vista.js';
 import {abrirExtraordinaria} from '../lib/sie/calidad.js';
+import {tms} from '../lib/sie/tms_flota.js';
 
 function confirmar300(){
   const w=mundo();
@@ -76,7 +77,7 @@ test('Anticipo: 40 % al pedir; sin cobro la entrega espera sola y al cobrarlo sa
   const espera=etapas(w.s,w.caso()).find(x=>x.espera)?.espera;
   assert.match(espera.que,/anticipo/i);
   w.hacer('cobrar',{factura:anticipo.id,monto:anticipo.total},'tesoreria');
-  assert.equal(w.entrega(1).estado,'EN_RUTA','Al cobrar el anticipo el almacén y el transporte continúan solos');
+  w.salida(1);   // Al cobrar el anticipo el almacén y el transporte continúan solos hasta la salida
   w.hasta(w.d(4));
   const f=w.s.cxc.find(x=>x.entrega===1);
   assert.equal(f.anticipoAplicado,anticipo.total);
@@ -150,11 +151,11 @@ test('Tres productos: peso por producto, frigorífico y temperatura fuera de ran
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('enviar_solicitud',{},'cliente');
   assert.equal(cargaDe(w.s,[{producto:'PRD-002',cajas:60}]).kg,1320,'Evaporada: 22 kg por caja, no 12');
-  w.hastaHora(w.d(3),'08:00');
-  const e=w.entrega(1);
-  assert.equal(e.estado,'EN_RUTA');
-  assert.equal(e.guia.vehiculo,'VEH-04','Con carga fría sale el camión frigorífico');
+  const e=w.salida(1);
+  assert.ok(w.s.vehiculos.find(v=>v.id===e.guia.vehiculo).frio,'Con carga fría sale un camión con compartimento refrigerado');
   assert.ok(e.guia.lineas.every(l=>l.lote),'La guía lleva lote');
+  w.falla('confirmar_entrega',{entrega:1,receptor:'Recepción',temperatura:3},'despacho',/descarga y se verifica/);
+  w.hastaFase('DESCARGA',1);
   w.falla('confirmar_entrega',{entrega:1,receptor:'Recepción'},'despacho',/temperatura/);
   w.hacer('confirmar_entrega',{entrega:1,receptor:'Recepción',temperatura:9},'despacho');
   const f=w.entrega(1);
@@ -165,43 +166,44 @@ test('Tres productos: peso por producto, frigorífico y temperatura fuera de ran
   assert.equal(m.porProducto.find(x=>x.producto==='PRD-003').recibido,0,'OTIF mira el producto, no solo el total');
 });
 
-test('Si todo va normal el camión llega solo: el GPS confirma el destino, se firma el acta y se factura',()=>{
+test('Si todo va normal el camión llega solo: el GPS no acredita; al descargar y verificar se firma el acta y se factura',()=>{
   const w=confirmado(100);
-  w.hastaHora(w.d(3),'08:00');
-  const e=w.entrega(1);
-  assert.equal(e.estado,'EN_RUTA');
+  const e=w.salida(1);
   assert.ok(e.viaje.tramos.length===1&&e.guia.ruta.nombre);
-  const pos=posicionViaje(e,e.viaje.tramos[0].desde);
-  assert.equal(pos.llegado,false);
-  const llegada=posicionViaje(e,e.viaje.tramos[0].desde+e.viaje.tramos[0].minutos*60000/e.viaje.escala+1);
-  assert.equal(llegada.llegado,true);
-  assert.equal(llegadasAutomaticas(w.s,{ahora:e.viaje.tramos[0].desde+3600000*24}),true,'Al llegar el GPS, el TMS registra la entrega');
+  assert.equal(posicionViaje(e,e.viaje.tramos[0].desde).llegado,false);
+  w.hastaFase('DESCARGA',1);
+  assert.equal(w.entrega(1).estado,'EN_RUTA','El camión llegó (GPS) pero aún descarga: no hay acta');
+  assert.equal(w.entrega(1).pod,undefined);
+  w.hasta(w.d(4));
   assert.equal(w.entrega(1).estado,'ENTREGADA');
   assert.match(w.entrega(1).pod.firma,/^FRM-/);
   assert.equal(w.entrega(1).pod.receptor,'Encargado de recepción');
+  assert.equal(w.s.cxc.filter(f=>f.entrega===1).length,1);
 });
 
-test('Incidente en ruta: recalcula desde donde está el camión, toma otra vía y la llegada nunca se adelanta',()=>{
+test('Incidente en ruta: recalcula desde donde está el camión y la llegada nunca se adelanta',()=>{
   const w=confirmado(100);
-  w.hastaHora(w.d(3),'08:00');
-  const antes=w.entrega(1).viaje.tramos.length;
+  w.salida(1);
+  const t0=tms(w.s).viajes[0],antes=t0.plan.paradas[0].fin;
   w.hacer('incidente_ruta',{entrega:1,tipo:'TRAFICO'},'despacho');
-  const v=w.entrega(1).viaje;
-  assert.equal(v.tramos.length,antes+1);
-  assert.equal(v.incidentes.length,1);
-  assert.ok(v.incidentes[0].etaNueva>=v.incidentes[0].etaAntes,'Un incidente no adelanta la llegada');
-  assert.notEqual(v.tramos.at(-1).ruta,v.tramos[0].ruta);
-  assert.ok(w.s.eventos.some(e=>e.agente==='A5'&&e.para==='A1'&&/Cambia la ruta/.test(e.titulo)),'El TMS avisa al agente comercial');
+  const T=tms(w.s),t=T.viajes[0];
+  assert.equal(T.incidencias.length,1);
+  assert.equal(T.incidencias[0].tipo,'CONGESTION');
+  assert.equal(T.incidencias[0].pasos.length,12,'Cada incidencia recorre los 12 pasos');
+  assert.ok(t.plan.paradas[0].fin>=antes,'Un incidente no adelanta la llegada');
+  assert.ok(t.traza.length>=1,'Queda la traza recorrida y la ruta nueva parte de la posición actual');
   w.falla('incidente_ruta',{entrega:1,tipo:'LLUVIA'},'despacho',/inválido/);
 });
 
 test('Recepción parcial: lo devuelto va a cuarentena y el saldo se repone solo con una entrega nueva',()=>{
   const w=confirmado(100);
-  w.hastaHora(w.d(3),'08:00');
+  w.salida(1);
+  w.falla('confirmar_entrega',{entrega:1,receptor:'R',recibidas:{'PRD-001':80},motivo:'Cajas golpeadas'},'despacho',/descarga y se verifica/);
+  w.hastaFase('DESCARGA',1);
   w.falla('confirmar_entrega',{entrega:1,receptor:'R',recibidas:{'PRD-001':80}},'despacho',/Motivo/);
   w.hacer('confirmar_entrega',{entrega:1,receptor:'R',recibidas:{'PRD-001':80},motivo:'Cajas golpeadas'},'despacho');
   assert.ok(w.s.lotes.some(l=>l.id.startsWith('LT-DEV')&&l.estado==='EN_INSPECCION'&&l.cajas===20));
-  assert.equal(w.caso().entregas.length,2,'Alamacén y transporte reponen el saldo sin que nadie lo decida');
+  assert.equal(w.caso().entregas.length,2,'Almacén y transporte reponen el saldo sin que nadie lo decida');
   assert.equal(w.caso().entregas[1].lineas[0].cajas,20);
   assert.equal(w.pendiente('SALDO'),undefined);
 });

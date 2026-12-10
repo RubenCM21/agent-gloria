@@ -64,7 +64,7 @@ test('El orquestador no inventa pasos: cada etapa del pedido tiene su dueño y, 
 
 test('Cada consulta es un pulso del reloj: si el camión llega mientras corre, el servidor registra la entrega y no repite',()=>{
   const w=confirmado(100);
-  w.hastaHora(w.d(3),'08:00');
+  w.salida(1);
   assert.equal(w.entrega(1).estado,'EN_RUTA');
   const T=1e12,antes=w.s.eventos.length;
   assert.equal(tick(w.s,T),false,'El reloj está en pausa: no avanza nada');
@@ -82,7 +82,7 @@ test('Cada consulta es un pulso del reloj: si el camión llega mientras corre, e
 
 test('La posición del camión avanza con el tiempo, nunca retrocede y termina en el destino',()=>{
   const w=confirmado(100);
-  w.hastaHora(w.d(3),'08:00');
+  w.salida(1);
   const e=w.entrega(1),tr=e.viaje.tramos[0],dur=tr.minutos*60000/e.viaje.escala;
   let previo=-1;
   for(const f of [0,.1,.3,.5,.8,1,1.5]){
@@ -95,7 +95,7 @@ test('La posición del camión avanza con el tiempo, nunca retrocede y termina e
 
 test('Vista del cliente: ve su pedido y el seguimiento, nunca márgenes, costos, stock ni controles internos',()=>{
   const w=confirmado(100);
-  w.hastaHora(w.d(3),'08:00');
+  w.salida(1);
   const v=vista(w.s,'cliente',{ahora:Date.now()});
   assert.equal(v.soloCliente,true);
   const texto=JSON.stringify(v);
@@ -108,7 +108,7 @@ test('Vista del cliente: ve su pedido y el seguimiento, nunca márgenes, costos,
 
 test('Vista interna: trae las máquinas, los lotes con su ubicación, la flota y los viajes en tiempo real',()=>{
   const w=confirmado(100);
-  w.hastaHora(w.d(3),'08:00');
+  w.salida(1);
   const v=vista(w.s,'ejecutivo',{ahora:Date.now()});
   assert.ok(v.maquinas.length>=6&&v.maquinas.every(m=>m.estado&&m.indicadores&&m.proximoPreventivo!==undefined));
   assert.ok(v.lotes.every(l=>l.ubicacion&&Array.isArray(l.historial)));

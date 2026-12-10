@@ -14,8 +14,7 @@ function enRuta(cajas=100){
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('enviar_solicitud',{},'cliente');
   const c=w.s.casos.at(-1);
-  w.hastaHora(w.d(3),'08:00');
-  assert.equal(w.entrega(1).estado,'EN_RUTA');
+  w.salida(1);
   return w;
 }
 const inc=w=>w.caso().incidentes?.find(i=>i.estado==='POR_CLIENTE');
@@ -69,14 +68,14 @@ test('Aceptar la reprogramación devuelve la carga al almacén, libera el viaje 
 
 test('Si no hay vehículo propio libre se contrata uno externo con tarifa y Finanzas registra el gasto',()=>{
   const w=mundo('normal');
-  w.s.vehiculos.forEach(v=>{v.kg=1;});   // ninguno sirve para la carga
+  w.s.vehiculos.forEach(v=>{v.cargaUtil=1;v.compartimentos.forEach(c=>{c.kg=1;});});   // ninguno sirve para la carga
   w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:100}],fecha:w.d(3),pago:'CONTADO'},'ejecutivo');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('enviar_solicitud',{},'cliente');
   w.hastaHora(w.d(3),'08:00');
   const e=w.entrega(1);
   assert.ok(e.guia.externo,'Salió en un camión externo');
-  const g=w.s.contingencias.find(x=>/Camión/.test(x.nombre));
+  const g=w.s.contingencias.find(x=>/Camión|Furgón/.test(x.nombre));
   assert.ok(g&&g.base===tarifa(w.s,g.tarifa).precio*g.cantidad,'El gasto sale de la tarifa establecida');
   assert.equal(g.total,Math.round(g.base*118)/100);
   assert.equal(mayor(libroMayor(w.s))[63].saldo,w.s.contingencias.reduce((t,x)=>t+x.base,0),'Contabilidad asienta el gasto en la cuenta 63');

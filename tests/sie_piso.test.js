@@ -41,7 +41,7 @@ test('El día de la entrega el piso trabaja por tareas con hora, y el camión es
   assert.notEqual(w.entrega(1).estado,'EN_RUTA');
   // Al terminar la carga sale el camión y salen las paletas del muelle, no otras del rack.
   const antes=w.s.wms.palets.filter(p=>p.staging).map(p=>p.id);
-  hasta(w,e.piso.tareas.at(-1).finAbs+5);
+  hasta(w,e.piso.tareas.at(-1).finAbs+10);   // tras la carga: registro del viaje (5 min) y salida
   assert.equal(w.entrega(1).estado,'EN_RUTA');
   assert.ok(w.entrega(1).piso.cerrado);
   assert.ok(antes.every(id=>!w.s.wms.palets.some(p=>p.id===id&&p.cajas>0&&p.staging)),'Lo del muelle salió');
