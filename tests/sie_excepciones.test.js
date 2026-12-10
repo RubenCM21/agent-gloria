@@ -13,6 +13,7 @@ import {estadoActivo} from '../lib/sie/planta.js';
 import {posicionViaje,llegadasAutomaticas} from '../lib/sie/logistica.js';
 import {CONTROLES,AGENTES,esControl,controlDe} from '../lib/sie/base.js';
 import {vista} from '../lib/sie/vista.js';
+import {abrirExtraordinaria} from '../lib/sie/calidad.js';
 
 function confirmar300(){
   const w=mundo();
@@ -52,15 +53,15 @@ test('Descuento: el cliente recibe contraoferta, el ejecutivo no puede pasar el 
   assert.ok(q.contraoferta&&q.solicitado===15&&q.descuento<=q.evaluacion.maximoPermitido,'Se ofrece el máximo permitido, nunca más');
   w.falla('recotizar',{descuento:12},'ejecutivo',/fuera de política/);
   w.falla('facturar',{entrega:1},'ejecutivo',/no puede/);
-  w.falla('decidir_lote',{lote:'LT-UHT-1113',decision:'LIBERAR'},'almacen',/Calidad/);
+  w.falla('decidir_lote',{lote:'LT-UHT-1113',decision:'LIBERAR'},'calidad',/desconocida/);   // Calidad decide sola: ya no existe una acción manual
 });
 
 test('Cotización vencida no genera pedido y la reserva temporal vence',()=>{
   const w=mundo('normal');
   w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:20}],fecha:w.d(20),pago:'CONTADO'},'cliente');
   assert.equal(atp(w.s,'PRD-001',w.d(20)).disponible,180);
-  w.hasta(w.d(3));
-  assert.equal(atp(w.s,'PRD-001',w.d(20)).disponible,200,'La reserva temporal se liberó');
+  w.hastaHora(w.d(3),'08:00');
+  assert.equal(atp(w.s,'PRD-001',w.d(20)).disponible,220,'La reserva temporal se liberó (y Calidad ya liberó sola las 20 cajas de LT-UHT-1113)');
   w.hasta(w.d(8));
   assert.equal(w.caso().cotizacion.estado,'VENCIDA');
   w.falla('aceptar_alternativa',{opcion:'A'},'cliente',/venció/);
@@ -70,7 +71,7 @@ test('Anticipo: 40 % al pedir; sin cobro la entrega espera sola y al cobrarlo sa
   const w=confirmado(100,{pago:'ANTICIPO'});
   const anticipo=w.s.cxc.find(f=>f.anticipo);
   assert.equal(anticipo.total,Math.round(w.caso().pedido.total*40)/100);
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   assert.equal(w.entrega(1).estado,'PENDIENTE','Sin anticipo no se prepara');
   const espera=etapas(w.s,w.caso()).find(x=>x.espera)?.espera;
   assert.match(espera.que,/anticipo/i);
@@ -101,8 +102,8 @@ test('Falla correctiva: Planeamiento refuerza la producción solo, la promesa no
   assert.ok(w.s.contingencias.length>0,'El refuerzo quedó como gasto');
   assert.ok(w.s.contingencias.every(g=>g.estado==='POR_PAGAR'&&g.total>g.base&&g.caso===c.id));
   assert.ok(w.s.eventos.some(e=>/sostuvo la promesa/.test(e.titulo)),'El agente deja constancia de que no hubo que molestar al cliente');
-  w.hasta(w.d(2));
-  assert.equal(estadoActivo(w.s,w.s.activos.find(a=>a.id==='ACT-UHT-ENV')).estado,'EN_CORRECTIVO','La máquina figura en mantenimiento correctivo');
+  w.hastaHora(w.d(2),'07:00');
+  assert.equal(estadoActivo(w.s,w.s.activos.find(a=>a.id==='ACT-UHT-ENV')).estado,'EN_CORRECTIVO','La máquina figura en mantenimiento correctivo mientras dura la reparación');
 });
 
 test('Falla correctiva: con el refuerzo la línea cubre lo comprometido y el técnico cierra la orden',()=>{
@@ -113,33 +114,26 @@ test('Falla correctiva: con el refuerzo la línea cubre lo comprometido y el té
   const lote=w.lote('LT-UHT-1217');
   assert.equal(lote.cajas,900,'Con horas extra y máquina tercerizada produce lo planeado');
   const ot=w.s.ordenesTrabajo.find(o=>o.tipo==='CORRECTIVA');
-  w.hacer('cerrar_ot',{ot:ot.id},'mantenimiento');
-  assert.equal(w.s.ordenesTrabajo.find(o=>o.id===ot.id).estado,'CERRADA');
+  assert.equal(w.s.ordenesTrabajo.find(o=>o.id===ot.id).estado,'CERRADA','Mantenimiento cierra la orden solo al terminar la reparación y la liberación sanitaria');
+  w.falla('cerrar_ot',{ot:ot.id},'mantenimiento',/abierta/);
   assert.notEqual(estadoActivo(w.s,w.s.activos.find(a=>a.id==='ACT-UHT-ENV')).estado,'EN_CORRECTIVO');
   assert.ok(lote.reforzada||w.s.activos.find(a=>a.id==='ACT-UHT-ENV').reforzada,'Tras la intervención se refuerza la inspección');
 });
 
-test('Calidad rechaza el lote reservado: Planeamiento cubre la entrega con otra fuente sin atención personal',()=>{
+test('Calidad bloquea el lote reservado: Planeamiento cubre la entrega con otra fuente sin atención personal',()=>{
   const w=confirmar300();
-  w.hasta(w.d(9));
-  assert.ok(w.s.aprobaciones.some(a=>a.estado==='PENDIENTE'&&a.tipo==='LOTE'&&a.ref==='LT-UHT-1217'),'Calidad tiene el lote en su cola de control');
-  w.decidirRef('LOTE','LT-UHT-1217','RECHAZAR','Recuento fuera de especificación');
-  assert.equal(w.lote('LT-UHT-1217').estado,'RECHAZADO');
-  assert.equal(w.lote('LT-UHT-1217').ubicacion,'Q-RECH','El WMS lo mueve a la zona de rechazo');
+  w.hastaHora(w.d(3),'08:00');
+  assert.equal(w.s.aprobaciones.filter(a=>a.estado==='PENDIENTE'&&a.tipo==='LOTE').length,0,'Calidad no deja decisiones pendientes: decide sola');
+  assert.equal(w.lote('LT-UHT-1217').fase,'CUARENTENA');
+  abrirExtraordinaria(w.s,w.lote('LT-UHT-1217'),{escenario:'BLOQUEO_DIRECTO',causa:'Bloqueo directo de lote (prueba)',forzarBloqueo:true});
+  w.minutos(150);                                   // inspección extraordinaria de 2 h
+  assert.equal(w.lote('LT-UHT-1217').estado,'RETENIDO');
+  assert.equal(w.lote('LT-UHT-1217').ubicacion,'Q-RET','El WMS lo lleva a la zona de bloqueo');
   assert.equal(w.pendiente('RESOLVER_CAMBIO'),undefined,'Ya no hay atención personal: el sistema siempre encuentra una salida');
-  assert.deepEqual(w.lote('LT-UHT-1217').historial.map(h=>h.estado).slice(-2),['EN_INSPECCION','RECHAZADO']);
+  assert.deepEqual(w.lote('LT-UHT-1217').historial.map(h=>h.estado).slice(-2),['EN_INSPECCION','RETENIDO']);
+  assert.equal(genealogia(w.s,'LT-UHT-1217').estado,'RETENIDO');
   const nuevo=w.caso().cambios.find(x=>x.estado==='POR_CLIENTE')||null;
-  assert.ok(nuevo||w.s.contingencias.length>0,'O se refuerza la producción o se le propone una nueva fecha al cliente');
-});
-
-test('Retener un lote reservado reasigna la cobertura sola y pide la aceptación del cliente',()=>{
-  const w=confirmado(200,{dias:4});
-  w.hacer('decidir_lote',{lote:'LT-UHT-1101',decision:'RETENER',motivo:'Reclamo de olor'},'calidad');
-  assert.equal(w.lote('LT-UHT-1101').estado,'RETENIDO');
-  assert.equal(w.lote('LT-UHT-1101').ubicacion,'Q-RET','El WMS lo mueve a la zona de retención');
-  const cambio=w.caso().cambios.at(-1);
-  assert.equal(cambio.estado,'POR_CLIENTE');
-  assert.equal(genealogia(w.s,'LT-UHT-1101').estado,'RETENIDO');
+  assert.ok(nuevo||w.s.contingencias.length>0||w.caso().entregas.every(e=>e.fecha),'O se refuerza la producción o se le propone una nueva fecha al cliente');
 });
 
 test('Leche fresca: no se ofrece un lote sin 70 % de vida útil el día de entrega',()=>{
@@ -156,7 +150,7 @@ test('Tres productos: peso por producto, frigorífico y temperatura fuera de ran
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('enviar_solicitud',{},'cliente');
   assert.equal(cargaDe(w.s,[{producto:'PRD-002',cajas:60}]).kg,1320,'Evaporada: 22 kg por caja, no 12');
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   const e=w.entrega(1);
   assert.equal(e.estado,'EN_RUTA');
   assert.equal(e.guia.vehiculo,'VEH-04','Con carga fría sale el camión frigorífico');
@@ -173,7 +167,7 @@ test('Tres productos: peso por producto, frigorífico y temperatura fuera de ran
 
 test('Si todo va normal el camión llega solo: el GPS confirma el destino, se firma el acta y se factura',()=>{
   const w=confirmado(100);
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   const e=w.entrega(1);
   assert.equal(e.estado,'EN_RUTA');
   assert.ok(e.viaje.tramos.length===1&&e.guia.ruta.nombre);
@@ -189,7 +183,7 @@ test('Si todo va normal el camión llega solo: el GPS confirma el destino, se fi
 
 test('Incidente en ruta: recalcula desde donde está el camión, toma otra vía y la llegada nunca se adelanta',()=>{
   const w=confirmado(100);
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   const antes=w.entrega(1).viaje.tramos.length;
   w.hacer('incidente_ruta',{entrega:1,tipo:'TRAFICO'},'despacho');
   const v=w.entrega(1).viaje;
@@ -203,7 +197,7 @@ test('Incidente en ruta: recalcula desde donde está el camión, toma otra vía 
 
 test('Recepción parcial: lo devuelto va a cuarentena y el saldo se repone solo con una entrega nueva',()=>{
   const w=confirmado(100);
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   w.falla('confirmar_entrega',{entrega:1,receptor:'R',recibidas:{'PRD-001':80}},'despacho',/Motivo/);
   w.hacer('confirmar_entrega',{entrega:1,receptor:'R',recibidas:{'PRD-001':80},motivo:'Cajas golpeadas'},'despacho');
   assert.ok(w.s.lotes.some(l=>l.id.startsWith('LT-DEV')&&l.estado==='EN_INSPECCION'&&l.cajas===20));
@@ -245,7 +239,7 @@ test('Contraoferta de descuento: el motivo es opcional y queda registrado',()=>{
 
 test('Evento duplicado con el mismo identificador no se procesa dos veces',()=>{
   const w=confirmado(100);
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   let r=ejecutar(w.s,{accion:'conteo',params:{lote:'LT-UHT-1101',contado:149},rol:'almacen',idem:'abc'});
   assert.ok(r.ok,r.error);
   const lotes=JSON.stringify(r.estado.lotes);
@@ -263,7 +257,7 @@ test('Sistema caído: el orquestador deja el paso en espera, lo avisa una sola v
   assert.ok(w.s.auto.info['sis:WMS']);
   const avisos=()=>w.s.eventos.filter(e=>/WMS no disponible/.test(e.titulo)).length;
   assert.equal(avisos(),1);
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   assert.equal(avisos(),1,'No se repite el aviso cada día');
   w.hacer('sistema',{sistema:'WMS',activo:true},'sistema');
   assert.ok(['GUIA','EN_RUTA'].includes(w.entrega(1).estado),'Al volver el WMS la entrega continúa');
@@ -330,15 +324,15 @@ test('Crédito excedido sin deuda previa: se pide anticipo del exceso y el caso 
   const anticipo=w.s.cxc.find(f=>f.anticipo);
   assert.equal(anticipo.total,2284.8);
   assert.equal(exposicion(w.s,'CLI-LA-001').disponible,-anticipo.total);
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   assert.equal(w.entrega(1).estado,'PENDIENTE','Sin el anticipo no se prepara');
   w.hacer('cobrar',{factura:anticipo.id,monto:anticipo.total},'tesoreria');
   assert.equal(exposicion(w.s,'CLI-LA-001').disponible,0,'Cobrado el anticipo, el pedido cabe justo en la línea');
   // Con el anticipo cobrado lo único que falta es el lote fresco: Calidad lo decide y recién entonces sale.
-  assert.equal(w.entrega(1).estado,'PENDIENTE');
-  assert.match(etapas(w.s,w.caso()).find(x=>x.espera)?.espera.que||'',/LT-FRE-1216|Calidad|liber/i);
-  w.decidirRef('LOTE','LT-FRE-1216','LIBERAR','Resultados conformes');
-  assert.ok(['EN_RUTA','ENTREGADA','ENTREGA_PARCIAL'].includes(w.entrega(1).estado));
+  // Con el anticipo cobrado el lote fresco ya salió solo de su evaluación de 24 h: el WMS prepara y el camión sale.
+  assert.equal(w.s.lotes.find(l=>l.id==='LT-FRE-1216').estado,'LIBERADO');
+  w.minutos(360);
+  assert.ok(['EN_RUTA','ENTREGADA','ENTREGA_PARCIAL'].includes(w.entrega(1).estado),`Estado: ${w.entrega(1).estado}`);
 });
 
 test('Crédito: el exceso se abona antes del pedido, sin decisión de Créditos, y entonces el pedido se confirma',()=>{

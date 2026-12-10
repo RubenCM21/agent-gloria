@@ -68,15 +68,15 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.equal(w.s.plan.find(p=>p.id==='OP-UHT-1217').estado,'TERMINADO');
   const lote=w.lote('LT-UHT-1217');
   assert.deepEqual([lote.cajas,lote.estado,lote.ubicacion],[900,'EN_INSPECCION','Q-INSP']);
-  w.falla('decidir_lote',{lote:'LT-UHT-1217',decision:'LIBERAR'},'calidad',/tarda 7 días/);
+  assert.equal(w.lote('LT-UHT-1217').fase,'CUARENTENA','El lote nuevo no se libera antes de sus 7 días de evaluación');
+  w.falla('decidir_lote',{lote:'LT-UHT-1217',decision:'LIBERAR'},'calidad',/desconocida/);
   // El lote que ya estaba en inspección llegó a sus resultados: Calidad lo decide y el WMS lo pasa a disponible.
-  assert.equal(w.lote('LT-UHT-1113').estado,'EN_INSPECCION');
-  w.decidirRef('LOTE','LT-UHT-1113','LIBERAR','Resultados conformes');
+  assert.equal(w.lote('LT-UHT-1113').estado,'LIBERADO','Calidad lo liberó sola al terminar su evaluación');
   assert.deepEqual([w.lote('LT-UHT-1113').estado,w.lote('LT-UHT-1113').ubicacion===w.lote('LT-UHT-1113').ubicacion&&w.lote('LT-UHT-1113').ubicacion.startsWith('H-')],['LIBERADO',true]);
   assert.deepEqual(w.lote('LT-UHT-1113').historial.map(h=>h.estado),['EN_INSPECCION','LIBERADO']);
 
   // D+3: la entrega 1 se preparó, se emitió la guía y salió sola el día comprometido.
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   let e1=w.entrega(1);
   assert.equal(e1.estado,'EN_RUTA');
   assert.deepEqual([e1.guia.kg,e1.guia.m3,e1.guia.vehiculo,e1.guia.uso.peso],[2600,3.6,'VEH-01',86.7]);
@@ -108,12 +108,12 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.deepEqual([compra.factura.estado,compra.factura.base],['APROBADA',4600]);
   // La inspección del UHT tarda 7 días: los resultados llegan el D+9 y recién entonces Calidad libera el lote; la entrega 2 se prepara sola.
   w.hasta(w.d(9));
-  w.decidirRef('LOTE','LT-UHT-1217','LIBERAR','Resultados conformes');
+  assert.equal(w.lote('LT-UHT-1217').estado,'LIBERADO','Cumplidos los 7 días el lote sale de cuarentena sin que nadie lo apruebe');
   w.hasta(w.d(10));
   assert.equal(w.entrega(2).estado,'GUIA');
 
   // D+11: segunda entrega.
-  w.hasta(w.d(11));
+  w.hastaHora(w.d(11),'08:00');
   assert.equal(w.entrega(2).estado,'EN_RUTA');
   assert.equal(w.entrega(2).guia.kg,1300);
   w.hasta(w.d(12));

@@ -67,7 +67,7 @@ export function animar(S,alLlegar){
   const avisados=new Set();
   function actualizar(){
     const v=S.v;if(!v||document.hidden)return;
-    const ahora=Date.now()+(S.offset||0),viajes=new Map();
+    const ahora=S.simAhora?S.simAhora():Date.now(),viajes=new Map();
     for(const x of v.viajes||[])viajes.set(`${x.caso}:${x.n}`,x.viaje);
     for(const c of v.casos||[])for(const e of c.entregas||[])if(e.seguimiento?.anim)viajes.set(`${c.id}:${e.n}`,e.seguimiento.anim);
     for(const [clave,viaje] of viajes){

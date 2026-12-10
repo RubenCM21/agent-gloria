@@ -16,7 +16,7 @@ const TRAZOS={
   listo:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',alerta:'<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>',actual:'<circle cx="12" cy="12" r="4"/>',pendiente:'<circle cx="12" cy="12" r="2"/>',
   consulta:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',propone:'<path d="M12 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM10 21h4"/>',ejecuta:'<path d="M5 12h12M13 7l5 5-5 5"/>',
   autoriza:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-4.5"/>',rechaza:'<path d="M7 7l10 10M17 7L7 17"/>',bloquea:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  reloj:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',cerrar:'<path d="M6 6l12 12M18 6L6 18"/>',enviar:'<path d="M4 12l16-8-6 16-3-6z"/>'
+  reloj:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',pausa:'<path d="M8 5v14M16 5v14"/>',jugar:'<path d="M7 4l13 8-13 8z"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',cerrar:'<path d="M6 6l12 12M18 6L6 18"/>',enviar:'<path d="M4 12l16-8-6 16-3-6z"/>'
 };
 export const icono=(n,clase='')=>`<svg class="ico ${clase}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${TRAZOS[n]||''}</svg>`;
 

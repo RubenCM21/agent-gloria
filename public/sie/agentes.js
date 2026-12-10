@@ -144,11 +144,11 @@ export function panelQM(v,ui){
   const lotes=[...v.lotes].filter(l=>l.cajas>0||l.estado==='RECHAZADO').sort((a,b)=>ORDEN_LOTE[a.estado]-ORDEN_LOTE[b.estado]||a.vence.localeCompare(b.vence));
   return `${sec('Lotes por estado',`${cifras([['En inspección',num(por('EN_INSPECCION')),'cajas esperando resultados'],['Liberado',num(por('LIBERADO')),'cajas vendibles','bien'],['Retenido',num(por('RETENIDO')),'bloqueado',por('RETENIDO')?'mal':''],['Rechazado',num(por('RECHAZADO')),'cajas fuera',por('RECHAZADO')?'mal':'']])}
       ${barra([{t:'En inspección',v:por('EN_INSPECCION'),c:'s3'},{t:'Retenido',v:por('RETENIDO'),c:'s2'},{t:'Liberado',v:por('LIBERADO'),c:'s1'},{t:'Rechazado',v:por('RECHAZADO'),c:'s4'}],{titulo:'Cajas por estado de calidad'})}`)}
-    ${sec('Control C3: lotes que esperan al Jefe de Calidad',listaControles(v,{agente:'QM',vacio:'Ningún lote espera decisión. Los resultados llegan según el plazo de cada producto.'}),'Un lote nuevo entra en inspección solo; cuando están los resultados del laboratorio, Calidad decide. Sin resultados no se libera.')}
+    ${sec('Cómo se libera un lote',`<p class="nota-panel">Nadie aprueba lotes a mano: el almacén recibe, pone en cuarentena y evalúa solo. Normalmente el 95 % se libera directo y el 5 % pasa a una inspección de rutina; si una máquina falla o se bloquea un lote, se inspecciona o se bloquea con las causas registradas. El detalle de cada decisión está en <a href="#/agente/A4">Almacenes</a>, pestaña Historial.</p>`)}
     ${sec('Todos los lotes',tabla([{t:'Lote'},{t:'Producto'},{t:'Cajas',n:1},{t:'Estado'},{t:'Ubicación'},{t:'Resultados'},{t:'Vence'},{t:''}],
       lotes.map(l=>[`<strong class="etiqueta-lote">${esc(l.id)}</strong>${l.reforzada?`<br><span class="estado aviso">${icono('alerta')}Inspección reforzada</span>`:''}`,esc(corto(v,l.producto)),num(l.cajas),estado(l.estado),`<code>${esc(l.ubicacion||'—')}</code>`,
         esc(l.espera||(l.estado==='LIBERADO'?'Conformes':'—')),f(v,l.vence),
-        `<button class="enlace" data-rastrear="${esc(l.id)}">Rastrear</button>${['LIBERADO','EN_INSPECCION'].includes(l.estado)?` <button class="enlace" data-lote="${esc(l.id)}">Retener o rechazar</button>`:l.estado==='RETENIDO'?` <button class="enlace" data-lote="${esc(l.id)}">Reevaluar</button>`:''}`])) +
+        `<button class="enlace" data-rastrear="${esc(l.id)}">Rastrear</button>`])) +
       `<details class="verif"><summary>Historial de estados de cada lote</summary>${tabla([{t:'Lote'},{t:'Recorrido'}],lotes.map(l=>[esc(l.id),(l.historial||[]).map(h=>`${fecha(h.fecha)}: ${estado(h.estado)} <small>${esc(h.detalle)}</small>`).join('<br>')||'—']))}</details>`,'Cada cambio de estado mueve el lote de zona en el almacén y queda en su historial.')}
     ${g?`<section class="rastreo"><h2>Genealogía de ${esc(g.lote)}</h2>
       <div class="rastreo-cols"><div><h3>Hacia atrás</h3><dl><dt>Orden</dt><dd>${esc(g.origen.orden)}</dd><dt>Equipo</dt><dd>${esc(v.activos.find(a=>a.id===g.origen.equipo)?.nombre||'—')}</dd><dt>Paradas ese día</dt><dd>${esc(g.origen.paradas.join(', ')||'Ninguna registrada')}</dd>
@@ -177,85 +177,133 @@ function tarjetaSalida(v,x){
         ${t.estado==='EN_CURSO'?`<div class="piso-barra"><i style="width:${t.p}%"></i></div>`:''}</div></li>`).join('')}</ol>`
     :`<p class="vacio">El picking empieza el ${f(v,x.fecha)}. Ya está separado: ${x.lineas.map(l=>`${num(l.cajas)} de ${esc(l.producto)} (${esc(l.lote)})`).join(', ')}.</p>`}</article>`;
 }
-function tabProceso(v){
-  const p=v.wms.proceso;
-  return `${sec('Salidas',p.salidas.length?`<div class="salidas">${p.salidas.map(x=>tarjetaSalida(v,x)).join('')}</div>`:'<p class="vacio">No hay entregas en preparación.</p>')}
-    ${sec('Entradas y calidad',tabla([{t:'Lote'},{t:'Producto'},{t:'Cajas',n:1},{t:'Almacén'},{t:'Calidad'},{t:'Ubicación'},{t:'Paletas',n:1}],
-      p.entradas.map(l=>[`<strong class="etiqueta-lote">${esc(l.id)}</strong>${l.origen?`<br><small>${esc(l.origen)}${l.producido?` · ${f(v,l.producido)}`:''}</small>`:''}`,esc(l.producto),num(l.cajas),esc(l.almacen),
-        `${estado(l.estado)}${l.resultados?`<br><small>resultados el ${f(v,l.resultados)}</small>`:''}`,`<code>${esc(l.ubicacion)}</code>`,l.hus]),{vacio:'Sin lotes.'}))}`;
+// ---- A4: lo que se muestra y lo que no. La tabla principal solo lleva producto, disponible, cuarentena e inspección; ----
+// ---- reservado, bloqueado y el resto del detalle van en las fichas del lote y de la paleta (y en el 3D).               ----
+const CAT_TXT={DISPONIBLE:'Disponible',RECEPCION:'En recepción',CUARENTENA:'En cuarentena',INSPECCION:'En inspección',BLOQUEADO:'Bloqueado'};
+const ORDEN_CAT={BLOQUEADO:0,INSPECCION:1,CUARENTENA:2,RECEPCION:3,DISPONIBLE:4};
+const TIPO_TAREA={LLEGADA:'Recepción física',VERIFICACION:'Verificación',RECEPCION_UBIC:'A cuarentena',UBICACION:'Ubicación',PICKING:'Picking',CARGA:'Carga al camión',RECARGA:'Recarga de batería',PACKING:'Packing',CONTEO:'Conteo',REUBICAR:'Reubicación'};
+const num1=n=>(Math.round(n*10)/10).toLocaleString('es-PE');
+const pesoTxt=kg=>`${num(Math.round(kg))} kg`,volTxt=m3=>`${num1(m3)} m³`;
+const hAbs=(v,m)=>{if(m==null)return '—';const d=Math.floor(m/1440)-Math.floor(v.a4.reloj.abs/1440),h=`${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(Math.floor(m%60)).padStart(2,'0')}`;return d>0?`${h} (+${d} d)`:h;};
+const chipCat=c=>`<span class="cat cat-${c.toLowerCase()}">${CAT_TXT[c]}</span>`;
+const hCorta=h=>String(h||'').replace(/^\d{4}-(\d\d)-(\d\d) /,'$2/$1 ');
+const textoCausa=c=>typeof c==='string'?c:(c.detalle||c.escenario||'');
+const barraLote=pct=>`<span class="a4-barra" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></span>`;
+
+function tarjetaLote(v,l){
+  const pct=l.progreso!=null?Math.round(l.progreso*100):null,enCurso=l.categoria==='CUARENTENA'||l.categoria==='INSPECCION'||l.categoria==='RECEPCION';
+  return `<li class="a4-lote cat-${l.categoria.toLowerCase()}"><button type="button" data-ver-hu="${esc(l.id)}" title="Ver este lote en el 3D">
+    <span class="a4-lote-cab"><strong class="etiqueta-lote">${esc(l.id)}</strong>${chipCat(l.categoria)}</span>
+    <span class="a4-lote-sub">${esc(l.nombre)} · ${num(l.cajas)} cajas · ${pesoTxt(l.kg)} · ${volTxt(l.m3)}</span>
+    ${enCurso&&pct!=null?`${barraLote(pct)}<small>${pct} %${l.hasta!=null?` · listo a las ${hAbs(v,l.hasta)}`:''}${l.ruta&&l.ruta!=='NORMAL'?` · ${esc(String(l.ruta).toLowerCase())}`:''}</small>`:''}
+    ${l.categoria==='RECEPCION'&&pct==null?'<small>Llegando y verificándose</small>':''}
+    ${l.categoria==='BLOQUEADO'&&l.causas.length?`<small class="a4-causa">${esc(l.causas.map(textoCausa).filter(Boolean).join('; '))}</small>`:''}</button></li>`;
 }
-// ---- Qué hay en el almacén: cifras por estado y lista por zona, con acceso directo a la paleta en el 3D ----
-const sumaP=(L,f)=>L.filter(f).reduce((t,p)=>t+p.cajas,0);
-const quitarD=x=>String(x).replace(/ <small>.*<\/small>/,'');
-function diasHasta(v,iso){const n=Math.round((Date.parse(iso+'T12:00:00Z')-Date.parse(v.hoy+'T12:00:00Z'))/86400000);return n<=0?'hoy':n===1?'mañana':`en ${n} días`;}
-function cifrasAlmacen(v){
-  const P=v.wms.palets,lib=suma(v.disponibilidad,d=>d.disponible),res=suma(v.disponibilidad,d=>d.reservado);
-  const k=(titulo,cajas,nota,tono)=>`<div class="alm-k ${tono}"><p>${esc(titulo)}</p><strong>${num(cajas)}</strong><small>${esc(nota)}</small></div>`;
-  const hu=z=>P.filter(p=>p.zona===z).length;
-  return `<div class="alm-kpis">${k('Libre para vender',lib,`${hu('RACK')} ${hu('RACK')===1?'paleta':'paletas'} en racks`,'bien')}${k('Reservado',res,'para pedidos confirmados','info')}
-    ${k('En inspección',sumaP(P,p=>p.zona==='INSP'),`${hu('INSP')} ${hu('INSP')===1?'paleta esperando':'paletas esperando'} a Calidad`,'aviso')}${k('Retenido',sumaP(P,p=>p.zona==='RET'),`${hu('RET')} ${hu('RET')===1?'paleta bloqueada':'paletas bloqueadas'}`,'retenido')}
-    ${k('Rechazado',sumaP(P,p=>p.zona==='RECH'),`${hu('RECH')} ${hu('RECH')===1?'paleta fuera':'paletas fuera'} de venta`,'mal')}${k('En el muelle',sumaP(P,p=>p.zona==='DSP'),`${hu('DSP')} ${hu('DSP')===1?'paleta lista':'paletas listas'} para cargar`,'neutro')}</div>`;
+function cifrasInv(A){
+  const k=(t,c,tono,kg,m3)=>`<div class="k-${tono}"><dt>${t}</dt><dd>${num(c)} <small>cajas</small></dd><p>${pesoTxt(kg)} · ${volTxt(m3)}</p></div>`;
+  const s=(g,c)=>A.inventario.reduce((t,x)=>t+x[g][c],0);
+  return `<dl class="a4-kpi">${k('Disponible',A.total.disponible,'bien',s('kg','disponible'),s('m3','disponible'))}${k('En cuarentena',A.total.cuarentena,'aviso',s('kg','cuarentena'),s('m3','cuarentena'))}${k('En inspección',A.total.inspeccion,'info',s('kg','inspeccion'),s('m3','inspeccion'))}</dl>`;
 }
-function zonasAlmacen(v){
-  const P=v.wms.palets,L=Object.fromEntries(v.lotes.map(l=>[l.id,l]));
-  const item=(hu,titulo,detalle,cifra)=>`<li><button type="button" class="alm-item" data-ver-hu="${esc(hu)}"><span><strong>${titulo}</strong><small>${detalle}</small></span><b>${cifra}</b></button></li>`;
-  const porLote=zona=>{
-    const m={};for(const p of P.filter(x=>x.zona===zona)){(m[p.lote]??=[]).push(p);}
-    return Object.entries(m).map(([id,ps])=>({id,ps,l:L[id],cajas:ps.reduce((t,p)=>t+p.cajas,0)}));
-  };
-  const grupo=(clase,titulo,lista,vacio)=>`<section class="alm-grupo ${clase}"><h3>${esc(titulo)}</h3>${lista.length?`<ul>${lista.join('')}</ul>`:`<p class="vacio">${esc(vacio)}</p>`}</section>`;
-  const racks=v.productos.map(pr=>{
-    const ps=P.filter(p=>p.zona==='RACK'&&p.producto===pr.id&&p.estado==='LIBERADO');if(!ps.length)return null;
-    const d=v.disponibilidad.find(x=>x.producto===pr.id);
-    return item(ps[0].id,esc(pr.corto),`${ps.length} ${ps.length===1?'paleta':'paletas'} · ${d?`reservado ${num(d.reservado)} · disponible ${num(d.disponible)}`:'liberado'}`,num(ps.reduce((t,p)=>t+p.cajas,0)));
-  }).filter(Boolean);
-  const insp=porLote('INSP').map(g=>item(g.ps[0].id,`${esc(g.id)}`,`${esc(corto(v,g.ps[0].producto))} · ${g.ps.length} ${g.ps.length===1?'paleta':'paletas'} · ${g.l?.resultadosEl?`resultados ${diasHasta(v,g.l.resultadosEl)} (${quitarD(fecha(g.l.resultadosEl))})`:'resultados listos, falta la decisión de Calidad'}`,num(g.cajas)));
-  const ret=porLote('RET').map(g=>item(g.ps[0].id,esc(g.id),`${esc(corto(v,g.ps[0].producto))} · ${g.ps.length} paletas · Calidad puede reevaluarlo`,num(g.cajas)));
-  const rech=porLote('RECH').map(g=>item(g.ps[0].id,esc(g.id),`${esc(corto(v,g.ps[0].producto))} · ${g.ps.length} paletas · fuera de especificación`,num(g.cajas)));
-  const mu={};for(const p of P.filter(x=>x.zona==='DSP'))(mu[p.staging||'—']??=[]).push(p);
-  const muelle=Object.entries(mu).map(([ref,ps])=>item(ps[0].id,esc(ref.replace(':',' · entrega ')),`${ps.length} paletas de ${esc(corto(v,ps[0].producto))}`,num(ps.reduce((t,p)=>t+p.cajas,0))));
-  return `<aside class="alm-panel" aria-label="Qué hay en el almacén"><p class="alm-ayuda">Toca una línea para verla en el almacén 3D.</p>
-    ${grupo('bien','Libre, en racks',racks,'No hay producto liberado en racks.')}${grupo('aviso','En inspección (cuarentena)',insp,'Nada en inspección.')}
-    ${grupo('retenido','Retenido',ret,'Nada retenido.')}${grupo('mal','Rechazado',rech,'Nada rechazado.')}${grupo('neutro','En el muelle, para cargar',muelle,'Ninguna entrega en el muelle.')}</aside>`;
+function alertasA4(v){
+  const L=v.a4.alertas;
+  if(!L.length)return '<p class="vacio">Sin alertas. Todos los lotes siguen su curso normal.</p>';
+  return `<ul class="a4-alertas">${L.slice(0,8).map(a=>`<li class="al-${esc(a.nivel)}"><span class="al-hora">${esc(hCorta(a.hora))}</span><div><strong>${esc(a.titulo)}</strong><p>${esc(a.detalle||'')}</p></div>${a.lote?`<button type="button" class="boton suave chico" data-ver-hu="${esc(a.lote)}">Ver en 3D</button>`:''}</li>`).join('')}</ul>${L.length>8?`<p class="vacio">Y ${L.length-8} alertas más en el historial.</p>`:''}`;
+}
+function ocupacionA4(v){
+  return v.a4.zonas.map(a=>`<div class="a4-zonas"><h3>${esc(a.nombre)}</h3>${a.zonas.filter(z=>z.capacidad>0&&(z.usadas>0||['RACK','REC','INSP','RET','DSP'].includes(z.id))).map(z=>`<div class="a4-zona ${z.pct>=90?'lleno':z.pct>=70?'alto':''}"><span>${esc(z.nombre)}</span><span class="a4-barra chica"><i style="width:${Math.min(100,z.pct)}%"></i></span><b>${z.usadas}/${z.capacidad}</b></div>`).join('')}</div>`).join('');
+}
+function tareasA4(v,{modo='ahora'}={}){
+  const A=v.a4,R=Object.fromEntries(A.wes.recursos.map(r=>[r.id,r])),abs=A.reloj.abs;
+  const L=modo==='ahora'?A.wes.tareas.filter(t=>t.estado==='EN_EJECUCION').slice(0,6):modo==='ejecucion'?A.wes.tareas.filter(t=>t.estado==='EN_EJECUCION'):A.wes.tareas.filter(t=>t.estado==='PROGRAMADA'&&t.ini<=abs+180).slice(0,30);
+  if(!L.length)return modo==='siguientes'?'<p class="vacio">No hay tareas programadas para las próximas 3 horas.</p>':'<p class="vacio">No hay tareas en curso. El WMS programa las siguientes apenas llegue un lote o un pedido.</p>';
+  return `<ul class="a4-tareas">${L.map(t=>{const pct=t.estado==='EN_EJECUCION'?Math.max(0,Math.min(100,Math.round((abs-t.ini)/Math.max(1,t.fin-t.ini)*100))):0,ruta=t.desde||t.hacia?`${esc(t.desde||'—')} → ${esc(t.hacia||'—')}`:esc(t.detalle||'');
+    return `<li class="${t.estado.toLowerCase()}"><div><strong>${esc(TIPO_TAREA[t.tipo]||t.tipo.toLowerCase())}</strong> <span>${esc(t.paleta||'')}${t.lote?` · ${esc(t.lote)}`:''}</span></div>
+      <p>${ruta} · ${esc(R[t.equipo]?.nombre||R[t.operario]?.nombre||'sin asignar')}${modo!=='ahora'?` · ${hAbs(v,t.ini)}–${hAbs(v,t.fin)}`:''}</p>${t.estado==='EN_EJECUCION'?barraLote(pct):''}</li>`;}).join('')}</ul>`;
+}
+function incidentesA4(v,{todos=false}={}){
+  const L=v.a4.incidentes.filter(i=>todos||i.estado!=='CERRADO').slice(0,todos?30:4);
+  if(!L.length)return todos?'<p class="vacio">Todavía no hubo incidentes en el almacén. Usa «Simular un hecho» para provocar uno.</p>':'<p class="vacio">Sin incidentes abiertos.</p>';
+  return `<ul class="a4-inc">${L.map(i=>{const hechos=i.pasos.filter(p=>p.estado==='HECHO'||p.estado==='HECHA').length;
+    return `<li class="${i.estado==='CERRADO'?'cerrado':'abierto'}"><details><summary><strong>${esc(i.nombre)}</strong> <span class="chip-g g-${esc(i.gravedad)}">${esc(i.gravedad)}</span> <small>desde ${esc(hCorta(i.hora))} · ${hechos}/${i.pasos.length} pasos${i.costo?` · S/ ${num(Math.round(i.costo))}`:''}</small></summary>
+      <ol class="a4-pasos">${i.pasos.map(p=>`<li class="${p.estado.toLowerCase()}"><b>${esc(p.nombre)}</b> <time>${esc(hCorta(p.hora))}</time>${p.resultado?`<p>${esc(p.resultado)}</p>`:''}</li>`).join('')}</ol>
+      ${i.decision?`<p class="a4-decision">Decisión automática: ${esc(i.decision.nombre||i.decision.id||'')}${i.decision.motivo?` — ${esc(i.decision.motivo)}`:''}</p>`:''}</details></li>`;}).join('')}</ul>`;
+}
+function frioA4(v){
+  const F=v.a4.frio;if(!F)return '';
+  const W=220,H=46,mn=Math.min(1,...F.serie.map(x=>x.c)),mx=Math.max(6,...F.serie.map(x=>x.c)),y=c=>H-(c-mn)/(mx-mn)*H,x=i=>i/(F.serie.length-1)*W;
+  return `<div class="a4-frio ${F.fuera?'fuera':''}"><div><p>Cámara fría (sensor)</p><strong>${F.temp.toLocaleString('es-PE')} °C</strong><small>rango permitido 2–5 °C${F.fuera?' · fuera de rango':''}</small></div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Temperatura de las últimas 2 horas"><rect x="0" y="${y(5)}" width="${W}" height="${y(2)-y(5)}" fill="#dff3e6"/><polyline fill="none" stroke="${F.fuera?'#c0392b':'#1f4fb2'}" stroke-width="2" points="${F.serie.map((p,i)=>`${x(i).toFixed(1)},${y(p.c).toFixed(1)}`).join(' ')}"/></svg></div>`;
+}
+const lotesEnProceso=A=>[...A.lotes].filter(l=>l.categoria!=='DISPONIBLE').sort((a,b)=>ORDEN_CAT[a.categoria]-ORDEN_CAT[b.categoria]||(b.progreso??0)-(a.progreso??0));
+
+function tablaInventario(v){
+  const A=v.a4;
+  const celda=(c,kg,m3)=>c?`<strong>${num(c)}</strong><small>${pesoTxt(kg)} · ${volTxt(m3)}</small>`:'<span class="cero">0</span>';
+  const filas=A.inventario.map(x=>`<tr><th scope="row">${esc(x.nombre)}${x.frio?' <small class="chip-frio">frío</small>':''}<small>${num1(x.kgCaja)} kg y ${num1(x.m3Caja*1000)} L por caja</small></th>
+    <td class="n">${celda(x.disponible,x.kg.disponible,x.m3.disponible)}</td><td class="n">${celda(x.cuarentena,x.kg.cuarentena,x.m3.cuarentena)}</td><td class="n">${celda(x.inspeccion,x.kg.inspeccion,x.m3.inspeccion)}</td></tr>`).join('');
+  const tot=['disponible','cuarentena','inspeccion'].map(c=>A.inventario.reduce((t,x)=>t+x[c],0));
+  const rec=A.inventario.reduce((t,x)=>t+x.recepcion,0);
+  return `<div class="tabla-caja"><table class="a4-inv"><thead><tr><th>Producto</th><th class="n">Disponible</th><th class="n">En cuarentena</th><th class="n">En inspección</th></tr></thead><tbody>${filas}</tbody>
+    <tfoot><tr><th scope="row">Total (cajas)</th>${tot.map(n=>`<td class="n"><strong>${num(n)}</strong></td>`).join('')}</tr></tfoot></table></div>${rec?`<p class="nota-panel">Además, ${num(rec)} cajas están llegando y verificándose en recepción; pasan a cuarentena apenas termina esa verificación.</p>`:''}`;
+}
+function lotesPorProducto(v){
+  const A=v.a4;
+  return A.inventario.map(x=>{
+    const ls=A.lotes.filter(l=>l.producto===x.producto).sort((a,b)=>ORDEN_CAT[a.categoria]-ORDEN_CAT[b.categoria]||a.vence.localeCompare(b.vence));
+    const bloq=ls.filter(l=>l.categoria==='BLOQUEADO'),res=ls.reduce((t,l)=>t+l.reservado,0);
+    return `<details class="a4-prod"><summary>${esc(x.nombre)} <small>${ls.length} ${ls.length===1?'lote':'lotes'}${bloq.length?` · ${bloq.length} bloqueado${bloq.length>1?'s':''}`:''}${res?` · ${num(res)} cajas reservadas`:''}</small></summary>
+      ${ls.length?`<ul class="a4-lotes">${ls.map(l=>tarjetaLote(v,l).replace('</button></li>',`<small class="a4-fich">${l.categoria==='DISPONIBLE'?`Reservado ${num(l.reservado)} · libre ${num(l.disponible)} · `:''}vence ${esc(fecha(l.vence))} · ${l.paletas} ${l.paletas===1?'paleta':'paletas'}${l.ubicacion?` · <code>${esc(l.ubicacion)}</code>`:''}</small></button></li>`)).join('')}</ul>`:'<p class="vacio">Sin lotes.</p>'}</details>`;
+  }).join('');
+}
+function recursosA4(v){
+  const A=v.a4,abs=A.reloj.abs,tareas=A.wes.tareas;
+  const filas=A.wes.recursos.filter(r=>r.tipo!=='MUELLE').map(r=>{
+    const t=tareas.find(x=>(x.equipo===r.id||(!x.equipo&&x.operario===r.id))&&x.estado==='EN_EJECUCION');
+    const est=r.estado!=='ACTIVO'?`<span class="estado mal">${esc(r.estado.toLowerCase().replace('_',' '))}</span>`:r.noDisponible.length?'<span class="estado aviso">no disponible un rato</span>':t?'<span class="estado info">trabajando</span>':r.turno&&!((abs%1440)>=r.turno[0]&&(abs%1440)<r.turno[1])?'<span class="estado neutro">fuera de turno</span>':'<span class="estado bien">libre</span>';
+    return [`<strong>${esc(r.nombre)}</strong><small>${esc(r.id)}</small>`,esc({OPERARIO:'Operario',MONTACARGAS:'Montacargas',TRANSPALETA:'Transpaleta'}[r.tipo]||r.tipo),est,r.bateria!=null?`${Math.round(r.bateria)} %`:'—',r.turno?`${hAbs({a4:{reloj:{abs:0}}},r.turno[0])}–${hAbs({a4:{reloj:{abs:0}}},r.turno[1])}`:'—',t?`${esc(TIPO_TAREA[t.tipo]||t.tipo)} · ${esc(t.paleta||'')}`:'—'];
+  });
+  return tabla([{t:'Recurso'},{t:'Tipo'},{t:'Estado'},{t:'Batería',n:1},{t:'Turno'},{t:'Ahora'}],filas,{vacio:'Sin recursos.'});
+}
+function calidadA4(v){
+  const R=v.a4.calidad.registro;
+  return tabla([{t:'Hora'},{t:'Escenario'},{t:'Lote'},{t:'Resultado'},{t:'Sorteo'}],
+    R.slice(0,20).map(r=>[`${esc(fecha(r.fecha))} ${esc(r.hora)}`,esc(String(r.escenario).replaceAll('_',' ').toLowerCase()),r.lote?`<strong class="etiqueta-lote">${esc(r.lote)}</strong>`:'—',`<strong>${esc(String(r.resultado).replaceAll('_',' ').toLowerCase())}</strong><br><small>${esc(r.evento||'')}</small>`,r.u!=null?r.u.toFixed(3):'—']),{vacio:'Todavía no hubo evaluaciones de calidad.'});
+}
+
+// Todo lo que cambia con el reloj va aquí dentro: se repinta solo, sin tocar el 3D.
+export function a4Vivo(v,ui){
+  const A=v.a4,act=(ui.tab||{}).a4||'gen';
+  if(act==='gen'){
+    const alta=A.alertas.filter(a=>a.nivel==='alta').length,proc=lotesEnProceso(A);
+    return `${cifrasInv(A)}
+      <div class="a4-cols">
+        <section><h2>Alertas ${alta?`<span class="a4-n mal">${alta}</span>`:''}</h2>${alertasA4(v)}</section>
+        <section><h2>Lotes en proceso <small>${proc.length}</small></h2>${proc.length?`<ul class="a4-lotes">${proc.slice(0,8).map(l=>tarjetaLote(v,l)).join('')}</ul>${proc.length>8?`<p class="vacio">Y ${proc.length-8} lotes más en Inventario.</p>`:''}`:'<p class="vacio">No hay lotes en proceso: todo el stock está disponible.</p>'}</section>
+        <section><h2>Tareas en curso <small>${A.wes.enEjecucion}</small></h2>${tareasA4(v)}</section>
+        <section><h2>Ocupación</h2>${ocupacionA4(v)}${frioA4(v)}</section>
+        <section class="a4-ancho"><h2>Incidentes abiertos</h2>${incidentesA4(v)}</section>
+      </div>`;
+  }
+  if(act==='inv')return `${sec('Existencias por producto',tablaInventario(v))}${sec('Lotes por producto',lotesPorProducto(v))}`;
+  if(act==='ops'){
+    const sig=tareasA4(v,{modo:'siguientes'}),recientes=[...A.lotes].filter(l=>l.producido).sort((x,y)=>String(y.producido).localeCompare(String(x.producido))||(ORDEN_CAT[x.categoria]-ORDEN_CAT[y.categoria])).slice(0,8);
+    return `${sec('Haciéndose ahora',tareasA4(v,{modo:'ejecucion'}))}<details class="a4-prod"><summary>Siguientes tareas <small>próximas 3 horas</small></summary>${sig}</details>
+    ${sec('Entregas en preparación',v.wms.proceso.salidas.length?`<div class="salidas">${v.wms.proceso.salidas.map(x=>tarjetaSalida(v,x)).join('')}</div>`:'<p class="vacio">No hay entregas en preparación.</p>')}
+    ${sec('Lotes recibidos',tabla([{t:'Lote'},{t:'Producto'},{t:'Cajas',n:1},{t:'Peso',n:1},{t:'Volumen',n:1},{t:'Etapa'},{t:'Ubicación'}],
+      recientes.map(l=>[`<strong class="etiqueta-lote">${esc(l.id)}</strong><br><small>${esc(l.origen||'')}${l.producido?` · ${f(v,l.producido)}`:''}</small>`,esc(l.nombre),num(l.cajas),pesoTxt(l.kg),volTxt(l.m3),chipCat(l.categoria),`<code>${esc(l.ubicacion||'—')}</code>${l.paletas?` <small>${l.paletas} ${l.paletas===1?'paleta':'paletas'}</small>`:''}`]),{vacio:'Sin lotes.'}))}`;
+  }
+  if(act==='rec')return `${sec('Personas y equipos',recursosA4(v))}${sec('Máquinas con intervención',A.calidad.maquinas.length?tabla([{t:'Máquina'},{t:'Origen'},{t:'Causa'},{t:'Fase'},{t:'Lote'}],A.calidad.maquinas.map(m=>[`<strong>${esc(m.nombre)}</strong><small>${esc(m.linea||'')}</small>`,esc(String(m.origen||'').toLowerCase()),esc(m.causa||''),esc(String(m.fase||'').replaceAll('_',' ').toLowerCase()),esc(m.lote||'—')])):'<p class="vacio">Ninguna máquina está en revisión o reparación.</p>')}`;
+  const movs=v.wms.movimientos.slice(0,12);
+  return `${sec('Incidentes del almacén',incidentesA4(v,{todos:true}))}${sec('Decisiones de calidad',calidadA4(v))}
+    ${sec('Movimientos recientes',tabla([{t:'Fecha'},{t:'Movimiento'},{t:'Paleta'},{t:'Lote'},{t:'Desde'},{t:'Hacia'},{t:'Cajas',n:1},{t:'Motivo'}],
+      movs.map(m=>[fecha(m.fecha),TIPO_MOV[m.tipo]||esc(m.tipo),`<code>${esc(m.hu)}</code>`,esc(m.lote),`<code>${esc(m.desde)}</code>`,`<code>${esc(m.hacia)}</code>`,num(m.cajas),esc(m.motivo)]),{vacio:'Sin movimientos.'}))}
+    ${tabDocumentos(v,ui,'A4')}${tabHistorial(v,ui,'A4')}`;
 }
 
 export function panelA4(v,ui){
-  const T=pestanas(ui,'a4',[['3d','Almacén'],['pro','Proceso'],['inv','Existencias'],['mov','Movimientos'],['sal','Salidas y conteo'],['doc','Documentos'],['his','Historial']],'3d');
+  const T=pestanas(ui,'a4',[['gen','Vista general'],['inv','Inventario'],['ops','Operaciones actuales'],['rec','Recursos'],['his','Historial y documentos']],'gen');
   const ajustes=v.aprobaciones.some(a=>a.agente==='A4')?sec('Ajustes por autorizar',listaControles(v,{agente:'A4'})):'';
-  let cuerpo;
-  if(T.act==='3d')cuerpo=`${cifrasAlmacen(v)}<div class="alm-dos"><div class="e3d-marco" data-escena="wms"></div>${zonasAlmacen(v)}</div>`;
-  else if(T.act==='pro')cuerpo=tabProceso(v);
-  else if(T.act==='doc')cuerpo=tabDocumentos(v,ui,'A4');
-  else if(T.act==='his')cuerpo=tabHistorial(v,ui,'A4');
-  else if(T.act==='inv'){
-    const nombreAlm=Object.fromEntries(v.wms.almacenes.map(a=>[a.id,a.nombre]));
-    const porProducto=v.productos.map(pr=>{
-      const ls=v.lotes.filter(l=>l.producto===pr.id),c=e=>suma(ls.filter(l=>l.estado===e),l=>l.cajas),d=v.disponibilidad.find(x=>x.producto===pr.id)||{};
-      const total=suma(ls,l=>l.cajas);
-      return `<div class="stock-fila"><h3>${esc(pr.corto)} <small>${num(total)} cajas físicas en ${ls.filter(l=>l.cajas>0).length} lotes</small></h3>
-        ${barra([{t:'Libre',v:Math.max(0,d.disponible||0),c:'sv-libre'},{t:'Reservado',v:d.reservado||0,c:'sv-res'},{t:'En inspección',v:c('EN_INSPECCION'),c:'sv-insp'},{t:'Retenido',v:c('RETENIDO'),c:'sv-ret'},{t:'Rechazado',v:c('RECHAZADO'),c:'sv-rech'}],{total,titulo:`Existencias de ${pr.corto}`})}</div>`;
-    }).join('');
-    const lotes=[...v.lotes].filter(l=>l.cajas>0||l.estado==='RECHAZADO').sort((a,b)=>({EN_INSPECCION:0,RETENIDO:1,RECHAZADO:2,LIBERADO:3}[a.estado]-{EN_INSPECCION:0,RETENIDO:1,RECHAZADO:2,LIBERADO:3}[b.estado])||a.vence.localeCompare(b.vence));
-    const tablaLotes=tabla([{t:'Lote'},{t:'Producto'},{t:'Almacén'},{t:'Cajas',n:1},{t:'Calidad'},{t:'Dónde está'},{t:'Liberación'},{t:'Vence'}],
-      lotes.map(l=>[`<strong class="etiqueta-lote">${esc(l.id)}</strong>`,esc(corto(v,l.producto)),esc(nombreAlm[l.almacen]||l.almacen),num(l.cajas),estado(l.estado),`<code>${esc(l.ubicacion||'—')}</code>`,
-        l.estado==='EN_INSPECCION'?(l.resultadosEl?`Resultados ${diasHasta(v,l.resultadosEl)}<br><small>${quitarD(fecha(l.resultadosEl))}</small>`:'Falta la decisión de Calidad'):l.estado==='LIBERADO'?'Liberado':l.estado==='RETENIDO'?'Calidad puede reevaluarlo':'Fuera de venta',f(v,l.vence)]),{vacio:'Sin lotes.'});
-    const detalle=v.wms.almacenes.map(a=>{
-      const p=v.wms.palets.filter(x=>x.almacen===a.id).sort((x,y)=>x.vence.localeCompare(y.vence)||x.ubicacion.localeCompare(y.ubicacion));
-      return p.length?`<details class="almacen"><summary>${esc(a.nombre)} <small>${num(a.cajas)} cajas · ${a.paletas} paletas · ${a.ocupacion} % del rack</small></summary>${tabla([{t:'HU'},{t:'Producto'},{t:'Lote'},{t:'Cajas',n:1},{t:'Ubicación'},{t:'Calidad'},{t:'Vence'}],
-        p.map(x=>[`<code>${esc(x.id)}</code>`,esc(x.nombre),`<strong class="etiqueta-lote">${esc(x.lote)}</strong>${x.fefo?' <span class="chip-fefo">sale primero</span>':''}`,num(x.cajas),`<code>${esc(x.ubicacion)}</code>`,estado(x.estado),f(v,x.vence)]))}</details>`:'';
-    }).join('');
-    cuerpo=`${cifrasAlmacen(v)}${sec('Existencias por producto',porProducto)}${sec('Lotes',tablaLotes)}${sec('Paletas por almacén',detalle)}`;
-  }else if(T.act==='mov'){
-    const l=v.wms.movimientos,ver=ui.todo?l:l.slice(0,60);
-    cuerpo=`<section><h2>Movimientos <small>${v.wms.totalMovimientos} registrados</small></h2>${tabla([{t:'Fecha'},{t:'Movimiento'},{t:'HU'},{t:'Lote'},{t:'Desde'},{t:'Hacia'},{t:'Cajas',n:1},{t:'Motivo'}],
-      ver.map(m=>[fecha(m.fecha),TIPO_MOV[m.tipo]||esc(m.tipo),`<code>${esc(m.hu)}</code>`,esc(m.lote),`<code>${esc(m.desde)}</code>`,`<code>${esc(m.hacia)}</code>`,num(m.cajas),esc(m.motivo)+(m.ref?` <small>${esc(m.ref)}</small>`:'')]),{vacio:'Sin movimientos.'})}
-      ${l.length>60&&!ui.todo?`<button class="boton suave" data-todo>Ver los ${l.length} movimientos</button>`:''}</section>`;
-  }else{
-    const preparaciones=v.casos.flatMap(c=>c.entregas.filter(e=>e.preparacion).map(e=>({c,e})));
-    cuerpo=`${sec('Preparación de entregas',tabla([{t:'Preparación'},{t:'Caso'},{t:'Entrega'},{t:'Qué se saca y de dónde'},{t:'Estado'}],preparaciones.map(({c,e})=>[e.preparacion.id,c.id,e.n,e.preparacion.lineas.map(l=>`${num(l.cajas)} de ${esc(corto(v,l.producto))}: ${esc(l.lote)} en <code>${esc(l.ubicacion||l.almacen)}</code>`).join('<br>'),estado(e.estado)]),{vacio:'Aún no se prepara ninguna entrega.'}))}
-    ${sec('Conteo cíclico',`<form data-forma="conteo" class="en-linea"><label>Lote<select name="lote">${v.lotes.filter(l=>l.cajas>0).map(l=>`<option>${esc(l.id)}</option>`).join('')}</select></label><label>Cantidad contada<input type="number" name="contado" min="0" required></label><button class="boton suave">Registrar conteo</button></form>`)}`;
-  }
-  return `${T.html}${ajustes}${cuerpo}`;
+  return `${T.html}${ajustes}${T.act==='gen'?'<div class="e3d-marco a4-3d" data-escena="wms"></div>':''}<div id="a4-vivo" class="a4-vivo">${a4Vivo(v,ui)}</div>`;
 }
 
 // ---------- A5 Transporte (TMS) ----------

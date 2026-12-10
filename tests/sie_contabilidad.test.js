@@ -40,7 +40,6 @@ test('Recorrido completo: en cada etapa el libro y el balance cuadran, y el cobr
   w.hasta(w.d(2));cuadra(w);                       // producción de 900 cajas a costo estándar
   const prod=estadosFinancieros(w.s).libro.find(a=>a.fuente==='Producción');
   assert.ok(prod&&prod.total>0);
-  w.decidirRef('LOTE','LT-UHT-1113','LIBERAR','Resultados conformes');
   w.hasta(w.d(4));cuadra(w);                       // entrega 1 facturada
   let e=cuadra(w);
   const f1=w.s.cxc.find(f=>f.entrega===1);

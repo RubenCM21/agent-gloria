@@ -118,7 +118,7 @@ export function crearTransporte3D(){
 
   function actualizar(v,S){
     const d=v;if(!d.mapa)return;
-    E.offset=S?.offset||0;E.datos=d;
+    E.simAhora=S?.simAhora||(()=>Date.now());E.datos=d;
     const huella=JSON.stringify([d.mapa.planta.punto,d.mapa.clientes.map(c=>c.id)]);
     if(huella!==E.huella){E.huella=huella;construir(d);}
     // Destacar la ruta en uso de cada viaje.
@@ -265,7 +265,7 @@ export function crearTransporte3D(){
     if(!activo)return;requestAnimationFrame(cuadro);
     if(!el.isConnected||document.hidden||!E.datos)return;
     const dt=Math.min(0.1,(ts-ult)/1000||0.016);ult=ts;
-    const ahora=Date.now()+E.offset;
+    const ahora=E.simAhora?E.simAhora():Date.now();
     for(const t of E.trucks.values())posicionar(t,ahora);
     if(E.seguir&&E.sel){const t=E.trucks.get(E.sel);if(t){const dlt=tmp.copy(t.g.position).sub(ctrl.target);ctrl.target.add(dlt.multiplyScalar(Math.min(1,dt*3)));camara.position.add(dlt);}}
     if(destino){ctrl.target.lerp(destino.t,Math.min(1,dt*3));camara.position.lerp(destino.p,Math.min(1,dt*3));if(camara.position.distanceTo(destino.p)<30)destino=null;}

@@ -12,7 +12,7 @@ export function montarEscenas(raiz,S){
     (async()=>{
       if(!vivas[clave]){cargando[clave]??=cargadores[clave]().then(i=>(vivas[clave]=i));await cargando[clave];}
       const i=vivas[clave];if(!nodo.isConnected)return;
-      if(i.el.parentElement!==nodo)nodo.replaceChildren(i.el);
+      if(i.el.parentElement!==nodo&&!i.expandido?.())nodo.replaceChildren(i.el);
       i.actualizar(S.v,S);i.activar();
     })().catch(err=>{nodo.innerHTML='<p class="e3d-sin">No se pudo cargar la vista 3D.</p>';console.error(err);});
   }

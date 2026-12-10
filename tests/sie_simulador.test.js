@@ -12,13 +12,13 @@ function enRuta(){
   w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:100}],fecha:w.d(3),pago:'CONTADO'},'ejecutivo');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('enviar_solicitud',{},'cliente');
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   return w;
 }
 const sim=(w,agente,semilla)=>w.hacer('simular',{agente,semilla},'sistema').resultado;
 const invariantes=w=>{
   const v=vistaWMS(w.s);
-  for(const l of w.s.lotes)assert.equal(v.palets.filter(p=>p.lote===l.id).reduce((t,p)=>t+p.cajas,0),l.cajas,`Paletas de ${l.id}`);
+  for(const l of w.s.lotes.filter(x=>!w.s.almacenes.find(a=>a.id===x.almacen)?.archivado))assert.equal(v.palets.filter(p=>p.lote===l.id).reduce((t,p)=>t+p.cajas,0),l.cajas,`Paletas de ${l.id}`);
   assert.ok(estadosFinancieros(w.s).cuadra,'El libro sigue cuadrando');
 };
 
@@ -56,14 +56,14 @@ test('Un hecho que no es posible no cambia nada y lo dice',()=>{
   assert.ok(w.s.eventos.length-e0<=2);
 });
 
-test('Falla simulada: abre la orden, baja la capacidad y se resuelve al cerrarla el técnico',()=>{
+test('Falla simulada: abre la orden, baja la capacidad y se resuelve sola al terminar la reparación y la liberación sanitaria',()=>{
   const w=enRuta();
   const r=sim(w,'PM',11);
   const c=w.s.sim.corridas.at(-1);
   assert.equal(c.ref.tipo,'ot');
   assert.equal(estadoCorrida(w.s,c),'ABIERTO');
-  w.hasta(w.s.ordenesTrabajo.find(o=>o.id===c.ref.id).fecha>w.s.hoy?w.s.ordenesTrabajo.find(o=>o.id===c.ref.id).fecha:w.s.hoy);
-  w.hacer('cerrar_ot',{ot:c.ref.id},'mantenimiento');
+  w.hasta(w.d(12));
+  assert.equal(w.s.ordenesTrabajo.find(o=>o.id===c.ref.id).estado,'CERRADA','Mantenimiento cierra la orden sin intervención humana');
   assert.equal(estadoCorrida(w.s,c),'RESUELTO');
   assert.ok(r.aplicado);
 });

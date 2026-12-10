@@ -148,7 +148,7 @@ export function crearGPS(){
 
   function cuadro(){
     if(!el.isConnected||document.hidden||!E.mapa||!E.datos)return;
-    const ahora=Date.now()+E.offset,vivos=new Set();
+    const ahora=E.simAhora?E.simAhora():Date.now(),vivos=new Set();
     for(const x of E.datos.viajes||[]){
       const clave=`${x.caso}:${x.n}`;vivos.add(clave);
       const est=estadoViaje(x.viaje,ahora),r=ponerCamion(x,est,clave);
@@ -167,7 +167,7 @@ export function crearGPS(){
 
   return {el,
     actualizar(d,S){
-      E.offset=S?.offset||0;E.datos=d;
+      E.simAhora=S?.simAhora||(()=>Date.now());E.datos=d;
       const huella=JSON.stringify([(d.viajes||[]).map(x=>[x.caso,x.n,x.rutaId,x.viaje.incidentes.length,x.viaje.tramos.length]),d.mapa.clientes.map(c=>c.id)]);
       iniciar().then(()=>{
         if(!E.mapa)return;

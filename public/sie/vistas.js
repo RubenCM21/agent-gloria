@@ -134,7 +134,7 @@ export function guia(v){
       <li><strong>Un pedido completo.</strong> Abre el chat, escribe un pedido y pulsa «Reproducir»: los agentes avanzan solos y el camión se mueve en el mapa de Transporte.</li>
       <li><strong>Descuento y faltantes.</strong> Pide un descuento o más cajas de las disponibles: el sistema evalúa al cliente, aplica solo hasta el límite del ejecutivo, pasa a Jefatura lo que lo supera, ofrece una contraoferta si pide demasiado y propone alternativas validadas por Planeamiento.</li>
       <li><strong>Falla en planta.</strong> En Mantenimiento avisa una falla: se abre la orden correctiva, cae la capacidad y se propone otra fecha al cliente.</li>
-      <li><strong>Control de calidad.</strong> En Calidad, el lote espera su resultado y el Jefe de Calidad lo libera (C3); el WMS lo mueve a disponible.</li>
+      <li><strong>Control de calidad.</strong> El lote nuevo entra en cuarentena y el almacén lo evalúa solo según el plazo de su producto; lo libera, lo inspecciona o lo bloquea sin pedir aprobación.</li>
       <li><strong>Incidente en ruta.</strong> En Transporte simula tráfico: el camión cambia de ruta y se recalcula la llegada.</li>
       <li><strong>Evidencia.</strong> Abre el orquestador para ver los traspasos y la bitácora para ver cada regla y dato usado.</li></ol></section>
     <section><h2>Dos vistas del mismo sistema</h2><p>La <strong>vista interna</strong> muestra cómo trabajan los agentes. La <strong>vista del cliente</strong> (interruptor arriba) muestra solo lo que Distribuidora La Alameda puede ver: su pedido, el seguimiento y sus documentos. Sin stock, costos, márgenes ni otros clientes.</p></section>

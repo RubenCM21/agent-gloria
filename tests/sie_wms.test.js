@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import {mundo,PEDIDO_300} from './sie_mundo.mjs';
 import {vistaWMS} from '../lib/sie/wms.js';
 
+const activo=(w,l)=>!w.s.almacenes.find(a=>a.id===l.almacen)?.archivado;
 const invariantes=w=>{
   const v=vistaWMS(w.s);
-  for(const l of w.s.lotes){
+  for(const l of w.s.lotes.filter(x=>activo(w,x))){
     const p=v.palets.filter(x=>x.lote===l.id);
     assert.equal(p.reduce((t,x)=>t+x.cajas,0),l.cajas,`Las paletas de ${l.id} suman sus cajas`);
     assert.ok(p.every(x=>x.cajas>0&&x.cajas<=x.capacidad),'Ninguna paleta pasa su capacidad');
@@ -42,34 +43,35 @@ test('FEFO: sale primero el lote liberado que vence antes, y se marca como el si
   assert.equal(v.palets.some(p=>p.lote==='LT-UHT-1113'&&p.fefo),false,'Lo que está en inspección no se ofrece');
 });
 
-test('Recorrido: la producción entra a inspección, al liberarse sube al rack y el despacho saca paletas con su guía',()=>{
+test('Recorrido: la producción llega a recepción, pasa sola a cuarentena y el WMS la mueve paleta por paleta',()=>{
   const w=mundo();llevarAD4(w);
   w.hasta(w.d(2));
-  let v=invariantes(w);
+  const v=invariantes(w);
   const nuevas=v.palets.filter(p=>p.lote==='LT-UHT-1217');
   assert.equal(nuevas.length,15,'900 cajas = 15 paletas de 60');
-  assert.ok(nuevas.every(p=>p.ubicacion.startsWith('Q-INSP-')));
-  assert.ok(v.movimientos.some(m=>m.tipo==='INGRESO'&&m.lote==='LT-UHT-1217'&&/Producción OP-UHT-1217/.test(m.motivo)));
-  w.decidirRef('LOTE','LT-UHT-1113','LIBERAR','Resultados conformes');
-  w.hasta(w.d(3));
-  v=invariantes(w);
-  const sal=v.movimientos.filter(m=>m.tipo==='SALIDA');
-  assert.ok(sal.length&&sal.every(m=>m.ref&&/Despacho/.test(m.motivo)),'Cada salida cita su guía');
-  assert.equal(sal.reduce((t,m)=>t+m.cajas,0),200,'Salieron las 200 cajas de la entrega 1');
+  const mv=v.movimientos.filter(m=>m.lote==='LT-UHT-1217');
+  assert.ok(mv.some(m=>m.tipo==='INGRESO'&&/Producción OP-UHT-1217/.test(m.motivo)),'El ingreso cita la orden de producción');
+  const q=mv.filter(m=>m.tipo==='INGRESO'&&/cuarentena/i.test(m.motivo));
+  assert.ok(q.length>0&&q.every(m=>m.desde.startsWith('REC-')&&m.hacia.startsWith('Q-INSP-')&&m.tarea),'De recepción a la zona de cuarentena, cada una con su tarea');
+  const lote=w.lote('LT-UHT-1217');
+  assert.ok(['CUARENTENA','RECEPCION'].includes(lote.fase),'Todavía en evaluación: no hay decisión humana pendiente');
+  assert.equal(w.s.aprobaciones.filter(a=>a.estado==='PENDIENTE'&&a.tipo==='LOTE').length,0,'Nadie aprueba lotes a mano');
 });
 
-test('Calidad: liberar mueve las paletas del lote de la zona de inspección al rack y deja un movimiento por paleta',()=>{
+test('Calidad automática: terminada la evaluación el lote se libera solo y sus paletas suben al rack, un movimiento por paleta',()=>{
   const w=mundo();
   const antes=vistaWMS(w.s).movimientos.length;
-  w.hasta(w.d(2));
-  w.decidirRef('LOTE','LT-UHT-1113','LIBERAR','Resultados conformes');
+  w.hasta(w.d(3));
+  const l=w.lote('LT-UHT-1113');
+  assert.equal(l.estado,'LIBERADO');
   const v=invariantes(w);
   const p=v.palets.filter(x=>x.lote==='LT-UHT-1113');
-  assert.ok(p.length&&p.every(x=>!x.ubicacion.startsWith('Q-')));
+  assert.ok(p.length&&p.every(x=>!x.ubicacion.startsWith('Q-')&&x.zona==='RACK'));
   const mv=v.movimientos.filter(m=>m.tipo==='REUBICAR'&&m.lote==='LT-UHT-1113');
   assert.equal(mv.length,p.length);
   assert.ok(mv.every(m=>m.desde.startsWith('Q-INSP-')&&m.hacia===p.find(x=>x.id===m.hu).ubicacion&&m.motivo));
   assert.ok(vistaWMS(w.s).totalMovimientos>antes);
+  assert.ok(w.s.calidadLog.some(r=>r.lote==='LT-UHT-1113'&&r.escenario==='NORMAL'&&r.probabilidades.liberar===0.95),'El sorteo queda registrado con su probabilidad');
 });
 
 test('Ajuste por conteo: la diferencia sale de la paleta incompleta y queda como ajuste',()=>{

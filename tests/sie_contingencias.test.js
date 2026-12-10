@@ -14,7 +14,7 @@ function enRuta(cajas=100){
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('enviar_solicitud',{},'cliente');
   const c=w.s.casos.at(-1);
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   assert.equal(w.entrega(1).estado,'EN_RUTA');
   return w;
 }
@@ -73,7 +73,7 @@ test('Si no hay vehículo propio libre se contrata uno externo con tarifa y Fina
   w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:100}],fecha:w.d(3),pago:'CONTADO'},'ejecutivo');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('enviar_solicitud',{},'cliente');
-  w.hasta(w.d(3));
+  w.hastaHora(w.d(3),'08:00');
   const e=w.entrega(1);
   assert.ok(e.guia.externo,'Salió en un camión externo');
   const g=w.s.contingencias.find(x=>/Camión/.test(x.nombre));

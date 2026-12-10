@@ -32,6 +32,9 @@ export function mundo(escenario='faltante'){
   w.lote=id=>w.s.lotes.find(l=>l.id===id);
   w.entrega=n=>w.caso().entregas.find(e=>e.n===n);
   w.hasta=fecha=>{if(fecha>w.s.hoy)w.hacer('avanzar',{hasta:fecha},'sistema');};
+  // Reloj fino: llega a una fecha y hora exactas sin pasar de largo (por ejemplo, justo después de que sale el camión).
+  w.hastaHora=(fecha,hora)=>w.hacer('reloj_hasta',{fecha,hora},'sistema');
+  w.minutos=m=>w.hacer('reloj_avanzar',{minutos:m},'sistema');
   return w;
 }
 export const PEDIDO_300=w=>({lineas:[{producto:'PRD-001',cajas:300}],fecha:w.d(3),descuento:8,pago:'CREDITO'});

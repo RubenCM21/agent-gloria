@@ -3,6 +3,7 @@ import {esc,soles,fecha,dplus,icono,datosTabla,avisar,hora} from './ui.js';
 import * as V from './vistas.js';
 import {animar} from './mapa.js';
 import {montarEscenas,escenaViva} from './escenas.js';
+import {a4Vivo} from './agentes.js';
 import {visorDocumento,documentoImprimible} from './documentos.js';
 import {relevantes,VERBOS,nombreCliente} from './comun.js';
 
@@ -13,7 +14,7 @@ const uuid=()=>crypto.randomUUID?.()??'10000000-1000-4000-8000-100000000000'.rep
 const guardado={leer(k){try{return localStorage.getItem(k);}catch{return null;}},escribir(k,v){try{localStorage.setItem(k,v);}catch{/* navegación privada: solo dura la pestaña */}}};
 const sesion=guardado.leer('sie-sesion')||uuid();guardado.escribir('sie-sesion',sesion);
 
-const S={v:null,ocupado:false,ultimo:null,chatAbierto:false,menu:false,vistosChat:0,offset:0,reproducir:false,velocidad:12,diferida:null,ultimaInterna:'#/',
+const S={v:null,ocupado:false,ultimo:null,chatAbierto:false,menu:false,vistosChat:0,ref:null,diferida:null,ultimaInterna:'#/',
   ui:{caso:null,etapa:'',genealogia:null,resumen:null,resumiendo:false,filtroAgente:'',filtroNivel:'',filtroCaso:'',todo:false,lab:{}}};
 
 const ruta=()=>{const [nombre='',param=null]=location.hash.replace(/^#\/?/,'').split('/');return {nombre:nombre||'torre',param};};
@@ -32,7 +33,10 @@ async function pedir(cuerpo){
   finally{clearTimeout(reloj);}
 }
 // Toda vista que llega fija el reloj del servidor: los camiones se mueven con esa hora, no con la de la computadora.
-function fijar(vista){S.offset=vista.ahora-Date.now();vista.offset=S.offset;S.v=vista;}
+// La hora simulada se extrapola entre consultas con la velocidad del reloj del servidor: pausado no avanza, a ×60 corre un minuto por segundo.
+function fijarRef(vista){const r=vista.reloj;S.ref={sim:vista.ahora,real:Date.now(),k:r?.corriendo?(r.minPorSeg||1)*60:0};}
+S.simAhora=()=>S.ref?S.ref.sim+(Date.now()-S.ref.real)*S.ref.k:Date.now();
+function fijar(vista){fijarRef(vista);S.v=vista;}
 async function cargar(){
   const d=await pedir();
   if(!d.ok){el.main.innerHTML=`<div class="falla"><h1>No se pudo abrir el centro</h1><p>${esc(d.error)}</p><button class="boton" data-recargar>Reintentar</button></div>`;return;}
@@ -46,13 +50,32 @@ async function adoptar(vista){
 // ---------- Tiempo real ----------
 // Cada 4 s se pide el estado; solo se repinta si cambió (huella) y sin pisar lo que la persona está escribiendo.
 const enFormulario=()=>{const a=document.activeElement;return !!a&&a.matches?.('input,textarea,select')&&!!a.closest('#contenido');};
-function marcarVivo(){const n=document.getElementById('vivo-hora');if(n)n.textContent=hora(Date.now()+S.offset);}
+const isoMas=(iso,n)=>new Date(Date.parse(`${iso}T00:00:00Z`)+n*86400000).toISOString().slice(0,10);
+function textoReloj(){
+  const v=S.v;if(!v)return {fecha:'',hora:''};
+  const abs=Math.max(0,S.simAhora()/60000),dia=Math.floor(abs/1440),m=abs-dia*1440;
+  const hh=String(Math.floor(m/60)).padStart(2,'0'),mm=String(Math.floor(m%60)).padStart(2,'0'),ss=String(Math.floor((m*60)%60)).padStart(2,'0');
+  return {fecha:isoMas(v.d0,dia),hora:`${hh}:${mm}`,seg:ss,dia};
+}
+function marcarVivo(){
+  const n=document.getElementById('vivo-hora');if(n)n.textContent=textoReloj().hora;
+  const r=document.getElementById('reloj-hora');
+  if(r&&S.v){const t=textoReloj();r.textContent=`${t.hora}${S.v.reloj?.corriendo&&(S.v.reloj.vel||60)<=60?`:${t.seg}`:''}`;const f=document.getElementById('reloj-fecha');if(f&&f.dataset.f!==t.fecha){f.dataset.f=t.fecha;f.innerHTML=`${esc(fecha(t.fecha))} <small>${esc(dplus(S.v.d0,t.fecha))}</small>`;}}
+}
+setInterval(marcarVivo,500);
 function avisarNuevos(antes,despues){
   if(!antes?.eventos||!despues?.eventos)return;
   const vistos=new Set(antes.eventos.map(e=>e.id));
   const nuevos=relevantes(despues.eventos.filter(e=>!vistos.has(e.id)&&e.nivel!=='consulta'));
   for(const e of nuevos.slice(-3))avisar(`${e.agente}: ${e.titulo}`,['rechaza','bloquea','alerta'].includes(e.nivel)?'aviso':'info');
   if(nuevos.length>3)avisar(`Y ${nuevos.length-3} movimientos más. Están en la bitácora.`,'info');
+}
+// Aunque la pantalla general no cambie, el almacén sigue avanzando con el reloj: se actualizan solo sus partes vivas y el 3D, sin repintar la página.
+function vivo(nueva){
+  S.v.a4=nueva.a4;S.v.wms=nueva.wms;S.v.hoy=nueva.hoy;S.v.ahora=nueva.ahora;
+  const r=ruta();
+  if(r.nombre==='agente'&&r.param==='A4'){const n=el.main.querySelector('#a4-vivo');if(n&&!enFormulario()&&!el.hoja.open)n.innerHTML=a4Vivo(S.v,S.ui);}
+  escenaViva('wms')?.actualizar(S.v,S);
 }
 async function sondear(){
   if(!S.v||S.ocupado||S.sondeando||document.hidden)return;
@@ -61,8 +84,8 @@ async function sondear(){
     const d=await pedir();
     if(!d.ok||!d.vista||d.vista.soloCliente!==(rolVista()==='cliente'))return;
     const nueva=d.vista;
-    S.offset=nueva.ahora-Date.now();
-    if(nueva.huella===S.v.huella){marcarVivo();return;}
+    fijarRef(nueva);S.v.reloj=nueva.reloj;
+    if(nueva.huella===S.v.huella){vivo(nueva);marcarVivo();return;}
     if(S.ocupado)return;
     if(el.hoja.open||enFormulario()){S.diferida=nueva;return;}
     const antes=S.v;fijar(nueva);S.diferida=null;
@@ -72,26 +95,9 @@ async function sondear(){
 }
 // Lo que quedó en espera mientras se escribía se aplica al salir del campo.
 document.addEventListener('focusout',()=>setTimeout(()=>{if(S.diferida&&!enFormulario()&&!el.hoja.open&&!S.ocupado){const antes=S.v,n=S.diferida;S.diferida=null;fijar(n);pintar();avisarNuevos(antes,n);}},150));
-setInterval(sondear,4000);
+setInterval(sondear,3000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sondear();});
 
-// «Reproducir»: avanza un día cada 12, 6 o 3 s según la velocidad, pero espera a que el camión llegue de verdad y a que una persona resuelva sus controles.
-function enRuta(v){return (v.viajes||[]).length>0||(v.casos||[]).some(c=>(c.entregas||[]).some(e=>e.estado==='EN_RUTA'));}
-const enPiso=v=>(v.wms?.proceso?.salidas||[]).some(x=>x.piso&&!x.piso.listo&&x.fecha<=v.hoy);
-function motivoPausa(v){
-  if(v.aprobaciones?.length)return 'Pausado: espera una decisión';
-  if(enPiso(v))return 'Esperando al almacén';
-  if(enRuta(v))return 'Esperando al camión';
-  if(!(v.casos||[]).some(c=>c.estado==='ABIERTO'))return 'Sin pedidos abiertos';
-  return '';
-}
-let transcurrido=0;
-setInterval(async()=>{
-  if(!S.reproducir||!S.v||S.ocupado||document.hidden||el.hoja.open||motivoPausa(S.v))return;
-  if(++transcurrido<S.velocidad)return;
-  transcurrido=0;
-  await accionar('avanzar',{dias:1},'sistema',{mensaje:false});
-},1000);
 function ocupar(si){S.ocupado=si;document.body.classList.toggle('ocupado',si);}
 
 async function accionar(accion,params={},rol='ejecutivo',{idem=uuid(),mensaje=true}={}){
@@ -155,16 +161,15 @@ function pintarBarra(){
 function pintarCabecera(){
   const v=S.v,cli=v.soloCliente,r=ruta();
   const nuevos=Math.max(0,v.chat.filter(m=>m.rol==='agente').length-S.vistosChat);
-  const pausa=S.reproducir?motivoPausa(v):'';
   el.cab.innerHTML=`<button class="menu" data-menu aria-label="Abrir menú" aria-expanded="${S.menu}">${icono('menu')}</button>
     <span class="marca-cab"><img src="/assets/logo-bot.svg" alt="">GLORIA</span>
     <div class="alterna" role="group" aria-label="Quién mira"><a href="${S.ultimaInterna}" ${cli?'':'aria-current="page"'}>Vista interna</a><a href="#/cliente" ${cli?'aria-current="page"':''}>Vista del cliente</a></div>
-    <div class="reloj">${icono('reloj')}<span><strong>${fecha(v.hoy)}</strong> <small title="Fecha simulada">${dplus(v.d0,v.hoy)}</small></span>
+    <div class="reloj">${icono('reloj')}<span class="reloj-txt"><strong id="reloj-fecha" data-f="${esc(textoReloj().fecha)}">${esc(fecha(textoReloj().fecha))} <small>${esc(dplus(v.d0,textoReloj().fecha))}</small></strong> <b id="reloj-hora" class="reloj-hora">${esc(textoReloj().hora)}</b></span>
+      ${cli?'':`<button class="boton chico ${v.reloj?.corriendo?'':'suave'}" data-reloj="${v.reloj?.corriendo?'pausar':'iniciar'}" aria-pressed="${!!v.reloj?.corriendo}" title="${v.reloj?.corriendo?'Pausa el reloj: nada avanza hasta reanudar':'Pone en marcha el reloj: todos los agentes avanzan en orden'}">${icono(v.reloj?.corriendo?'pausa':'jugar')}${v.reloj?.corriendo?'Pausar':'Iniciar'}</button>
+      <select class="velocidad" data-velocidad aria-label="Velocidad del reloj">${(v.reloj?.velocidades||[]).map(x=>`<option value="${x.id}" ${x.id===(v.reloj?.vel||60)?'selected':''}>${esc(x.texto)}</option>`).join('')}</select>
+      <button class="boton suave chico" data-avanzar="hora" title="Avanza 1 hora de golpe, con todo lo que ocurre en ese tiempo">+1 h</button>`}
       <button class="boton suave chico" data-avanzar="dia">+1 día</button>
-      ${cli?'':`<button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button>`}
-      <button class="boton chico ${S.reproducir?'':'suave'}" data-reproducir aria-pressed="${S.reproducir}" title="Avanza un día cada ${S.velocidad} segundos y se detiene si una persona debe decidir">${icono(S.reproducir?'pausa':'jugar')}${S.reproducir?'Pausar':'Reproducir'}</button>
-      ${cli?'':`<select class="velocidad" data-velocidad aria-label="Velocidad del reloj">${[[12,'×1'],[6,'×2'],[3,'×4']].map(([s,t])=>`<option value="${s}" ${s===S.velocidad?'selected':''}>${t}</option>`).join('')}</select><button class="boton suave chico" data-puntos title="Guardar el estado y volver a él después">Puntos${v.puntos?.length?` <small>${v.puntos.length}</small>`:''}</button>`}
-      ${pausa?`<small class="pausa">${esc(pausa)}</small>`:''}</div>
+      ${cli?'':`<button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button><button class="boton suave chico" data-puntos title="Guardar el estado y volver a él después">Puntos${v.puntos?.length?` <small>${v.puntos.length}</small>`:''}</button>`}</div>
     <button class="boton boton-chat" data-chat="${S.chatAbierto?'cerrar':'abrir'}" aria-expanded="${S.chatAbierto}">${icono('chat')}<span>Chat<span class="largo"> del cliente</span></span>${nuevos&&!S.chatAbierto?`<b class="contador">${nuevos}</b>`:''}</button>
     <div class="cab-sim"><span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
     <button class="boton suave chico" data-reiniciar title="Borra la simulación de este navegador y empieza de cero">Reiniciar</button></div>`;
@@ -305,18 +310,6 @@ function hojaPuntos(){
     <button type="button" class="boton" data-punto-guardar>Guardar el estado de ${fecha(S.v.hoy)}</button>
     ${ps.length?`<h3>Guardados</h3><ul class="puntos">${[...ps].reverse().map(p=>`<li><div><strong>${esc(p.nombre)}</strong><small>${fecha(p.hoy)} · ${dplus(S.v.d0,p.hoy)} · ${p.eventos} registros</small></div><button type="button" class="boton suave chico" data-punto-volver="${esc(p.id)}">Volver aquí</button></li>`).join('')}</ul>`:'<p class="vacio">Todavía no hay puntos. Guarda uno antes de una decisión para repetirla.</p>'}</div></div>`);
 }
-function hojaLote(id){
-  const control=S.v.aprobaciones.find(x=>x.tipo==='LOTE'&&x.ref===id);
-  if(control)return hojaDecision(control.id);
-  const l=S.v.lotes.find(x=>x.id===id);
-  if(!l)return avisar('Ese lote ya no existe.','aviso');
-  abrirHoja(`<form data-hoja="lote" data-lote-id="${esc(id)}">${marco(`Decidir el lote ${id}`,`
-    <p class="hoja-detalle">${num0(l.cajas)} cajas, estado ${esc(l.estado.replaceAll('_',' ').toLowerCase())}, en ${esc(l.ubicacion||'—')}. ${l.espera?esc(l.espera)+'.':''}</p>
-    <fieldset><legend>Decisión</legend>${[['RETENER','Retener: se bloquea hasta reevaluar'],['RECHAZAR','Rechazar: no se vende; Calidad define su destino'],['LIBERAR','Liberar: requiere resultados conformes']].map(([k,t],i)=>`<label class="opcion"><input type="radio" name="decision" value="${k}" ${i===0?'checked':''}><span>${t}</span></label>`).join('')}</fieldset>
-    <label>Sustento (queda en la bitácora)<textarea name="motivo" rows="2" maxlength="300" placeholder="Por qué decides esto"></textarea></label>
-    ${rolOculto('calidad')}`,'<button class="boton">Registrar decisión</button>')}</form>`);
-  el.hoja.querySelector('textarea').focus();
-}
 const num0=n=>Number(n||0).toLocaleString('en-US');
 function confirmar(titulo,texto,boton,alAceptar){
   S.alAceptar=alAceptar;
@@ -344,10 +337,8 @@ async function enviarHoja(form,submitter){
       params[id]=def?.tipo==='numero'?Number(texto):texto;
     }
     d=await accionar(t.accion,params,datos.get('rol'));
-  }else{
-    d=await accionar('decidir_lote',{lote:form.dataset.loteId,decision:datos.get('decision'),motivo:String(datos.get('motivo')||'')},datos.get('rol'));
   }
-  if(d.ok)cerrarHoja();
+  if(d?.ok)cerrarHoja();
   else{const p=el.hoja.querySelector('.hoja-error');if(p)p.textContent=`${d.error}${d.regla?` Regla: ${d.regla}.`:''}`;}
 }
 
@@ -378,7 +369,7 @@ async function laboratorio(nombre,f){
 
 function reiniciar(){
   confirmar('Reiniciar la simulación','Se borra la simulación actual de este navegador y empieza de cero.','Reiniciar',async()=>{
-    S.ui={...S.ui,caso:null,etapa:'',genealogia:null,resumen:null,lab:{},filtroAgente:'',filtroNivel:'',filtroCaso:''};S.ultimo=null;S.vistosChat=0;S.reproducir=false;S.diferida=null;
+    S.ui={...S.ui,caso:null,etapa:'',genealogia:null,resumen:null,lab:{},filtroAgente:'',filtroNivel:'',filtroCaso:''};S.ultimo=null;S.vistosChat=0;S.diferida=null;
     const d=await accionar('reiniciar',{escenario:'libre'},'ejecutivo',{mensaje:false});
     if(d.ok){avisar('Simulación reiniciada','bien');if(location.hash&&location.hash!=='#/'&&ruta().nombre!=='cliente'){S.ultimaInterna='#/';location.hash='#/';}}
   });
@@ -402,7 +393,9 @@ document.addEventListener('click',async e=>{
   if(d.cerrar!==undefined)return cerrarHoja();
   if(d.chat){S.chatAbierto=d.chat==='abrir';pintarChat();pintarCabecera();if(S.chatAbierto)el.chat.querySelector('textarea').focus();return;}
   if(d.decidir)return hojaDecision(d.decidir);
+  if(d.avanzar==='hora')return accionar('reloj_avanzar',{minutos:60},'sistema',{mensaje:false});
   if(d.avanzar)return accionar('avanzar',d.avanzar==='dia'?{dias:1}:{},'sistema',{mensaje:false}).then(r=>r.ok&&avisar(`Hoy es ${fecha(S.v.hoy)} (${dplus(S.v.d0,S.v.hoy)})`,'info'));
+  if(d.reloj)return accionar('reloj_estado',{corriendo:d.reloj==='iniciar'},'sistema',{mensaje:false});
   if(d.decir!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(d.decir);}
   if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};if(/^ag\w+$/.test(k)&&location.hash!==`#/agente/${k.slice(2)}`){location.hash=`#/agente/${k.slice(2)}`;return;}return pintarContenido();}
   if(d.etapa!==undefined){S.ui.etapa=S.ui.etapa===d.etapa?'':d.etapa;return pintarContenido();}
@@ -418,7 +411,7 @@ document.addEventListener('click',async e=>{
   if(d.cli){const [accion,caso,n]=d.cli.split(':');const r=await accionar(accion,{caso,entrega:Number(n)},'cliente',{mensaje:false});if(r?.ok)avisar('Gracias, ya lo registramos.','bien');return;}
   if(d.destino)return hojaDestino(d.destino);
   if(d.destinoOk){const r=await accionar('cambiar_destino',{caso:d.destinoOk,confirma:true},'cliente',{mensaje:false});if(r?.ok)avisar('Dirección de entrega confirmada.','bien');return;}
-  if(d.verHu){return escenaViva('wms')?.enfocar?.(d.verHu);}
+  if(d.verHu){document.querySelector('[data-escena="wms"]')?.scrollIntoView({block:'nearest',behavior:'smooth'});return escenaViva('wms')?.ver?.(d.verHu);}
   if(d.sistema)return accionar('sistema',{sistema:d.sistema,activo:d.valor==='true'},'sistema');
   if(d.repetir!==undefined){
     if(!S.ultimo)return avisar('Primero ejecuta alguna acción; luego podrás reenviarla.','aviso');
@@ -430,8 +423,6 @@ document.addEventListener('click',async e=>{
     S.ui.genealogia=r.resultado;pintarContenido();el.main.querySelector('.rastreo')?.scrollIntoView({behavior:'smooth',block:'start'});return;
   }
   if(d.tarea)return hojaTarea(S.v.tareas.find(t=>t.id===d.tarea));
-  if(d.lote)return hojaLote(d.lote);
-  if(d.reproducir!==undefined){S.reproducir=!S.reproducir;pintarCabecera();return avisar(S.reproducir?`Reproduciendo: un día cada ${S.velocidad} segundos. Se detiene si una persona debe decidir.`:'Reproducción en pausa.','info');}
   if(d.cerrarOt)return accionar('cerrar_ot',{ot:d.cerrarOt},quien('mantenimiento'));
   if(d.falla){
     const forma=el.main.querySelector('#forma-falla');
@@ -454,7 +445,7 @@ document.addEventListener('click',async e=>{
 
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.matches('[data-velocidad]')){S.velocidad=Number(t.value)||12;transcurrido=0;pintarCabecera();return;}
+  if(t.matches('[data-velocidad]')){accionar('reloj_estado',{vel:Number(t.value)||60},'sistema',{mensaje:false});return;}
   if(t.matches('[data-caso]')){S.ui.caso=t.value;S.ui.etapa='';return pintarContenido();}
   if(t.matches('[data-filtro]')){S.ui[t.dataset.filtro]=t.value;return pintarContenido();}
 });

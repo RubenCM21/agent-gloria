@@ -45,9 +45,10 @@ export default async function handler(req,res){
       const rol=rolValido(req.query?.rol||new URL(req.url,'http://x').searchParams.get('rol'));
       // Cada consulta es también el «reloj» del tiempo real: si un camión ya llegó a destino, el TMS registra la entrega y se guarda.
       const salida=await conSesion(sesion,s=>{
-        const ahora=Date.now(),copia=structuredClone(s);
-        if(tick(copia,ahora)){avisarCliente(s,copia);return {estado:copia,salida:vista(copia,rol,{ahora})};}
-        return {salida:vista(s,rol,{ahora})};
+        // El reloj de simulación corre solo si está en marcha; lo que avanza sin guardarse se recalcula igual en la siguiente consulta.
+        const copia=structuredClone(s);
+        if(tick(copia,Date.now())){avisarCliente(s,copia);return {estado:copia,salida:vista(copia,rol)};}
+        return {salida:vista(copia,rol)};
       });
       return respuesta(res,200,{ok:true,vista:salida});
     }

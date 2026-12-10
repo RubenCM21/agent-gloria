@@ -917,3 +917,66 @@ body.modo-cliente .cab-sim .vivo{order:0;margin-left:0}
 .cli-check li.ok{color:var(--bien-t)}
 .cli-check li.pend{color:var(--gris)}
 .cli-check .ico{width:16px;height:16px}
+
+/* ---------- Reloj de simulación en la cabecera ---------- */
+.reloj-txt{display:inline-flex;align-items:baseline;gap:8px}
+.reloj-hora{font:700 20px/1 var(--titulos);color:var(--cobalto);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.reloj .boton.chico{display:inline-flex;align-items:center;gap:5px}.reloj .boton.chico .ico{width:14px;height:14px}
+
+/* ---------- A4 Almacenes: vista general ---------- */
+.a4-3d{margin:0 0 14px}.a4-3d .e3d{height:clamp(520px,70vh,700px)}
+.a4-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.a4-kpi>div{background:#fff;border:1px solid var(--borde);border-left:5px solid var(--borde-2);border-radius:12px;padding:12px 16px}
+.a4-kpi dt{font:600 13px var(--texto);color:var(--gris);margin:0}.a4-kpi dd{margin:2px 0 0;font:700 28px/1.1 var(--titulos);color:var(--tinta);font-variant-numeric:tabular-nums}
+.a4-kpi dd small{font:500 13px var(--texto);color:var(--gris)}.a4-kpi p{margin:3px 0 0;font-size:13px;color:var(--gris)}
+.a4-kpi .k-bien{border-left-color:var(--bien)}.a4-kpi .k-aviso{border-left-color:var(--aviso)}.a4-kpi .k-info{border-left-color:#0ea5e9}
+.a4-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.a4-cols>section{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:14px 16px;min-width:0}
+.a4-cols>section h2{margin:0 0 10px;font-size:16px}.a4-cols .a4-ancho{grid-column:1/-1}
+.a4-n{display:inline-block;min-width:22px;text-align:center;border-radius:99px;padding:0 7px;font:700 12px/20px var(--texto);color:#fff;background:var(--azul);vertical-align:middle}.a4-n.mal{background:var(--mal)}
+.a4-alertas,.a4-lotes,.a4-tareas,.a4-inc{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.a4-alertas li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;padding:9px 11px;border-radius:10px;background:var(--aviso-f);border-left:4px solid var(--aviso)}
+.a4-alertas li.al-alta{background:var(--mal-f);border-left-color:var(--mal)}
+.a4-alertas .al-hora{font:700 12px var(--texto);color:var(--gris);padding-top:2px;font-variant-numeric:tabular-nums}.a4-alertas p{margin:2px 0 0;font-size:12.5px;color:#3b4660}
+.a4-lote button{appearance:none;width:100%;text-align:left;border:1px solid var(--borde);border-left:5px solid var(--borde-2);background:#fff;border-radius:10px;padding:9px 12px;display:grid;gap:4px;cursor:pointer;font:inherit;color:inherit}
+.a4-lote button:hover{background:#f6f9ff;border-color:var(--borde-2)}.a4-lote button:focus-visible{outline:3px solid #1f5fd655}
+.a4-lote.cat-bloqueado button{border-left-color:#dc2626}.a4-lote.cat-inspeccion button{border-left-color:#0ea5e9}.a4-lote.cat-cuarentena button{border-left-color:#f59e0b}.a4-lote.cat-recepcion button{border-left-color:#8b5cf6}.a4-lote.cat-disponible button{border-left-color:var(--bien)}
+.a4-lote-cab{display:flex;justify-content:space-between;gap:8px;align-items:center}.a4-lote-sub{font-size:13px;color:#3b4660}.a4-lote small{color:var(--gris);font-size:12px}
+.a4-causa{color:var(--mal-t)!important}.a4-fich{display:block;border-top:1px dashed var(--borde);padding-top:5px;margin-top:2px}
+.cat{display:inline-block;border-radius:99px;padding:1px 9px;font:600 12px/1.7 var(--texto);white-space:nowrap}
+.cat-disponible.cat{background:var(--bien-f);color:var(--bien-t)}.cat-cuarentena.cat{background:#fef0cf;color:#8a5200}.cat-inspeccion.cat{background:#dff3fd;color:#075985}.cat-bloqueado.cat{background:var(--mal-f);color:var(--mal-t)}.cat-recepcion.cat{background:#efe9fd;color:#5b21b6}
+.a4-barra{display:block;height:7px;background:#e3e9f5;border-radius:4px;overflow:hidden}.a4-barra i{display:block;height:100%;background:var(--azul);border-radius:4px;transition:width .6s}
+.a4-barra.chica{height:6px;flex:1}.a4-zona.alto .a4-barra i{background:var(--aviso)}.a4-zona.lleno .a4-barra i{background:var(--mal)}
+.a4-zonas h3{margin:6px 0 6px;font-size:14px;color:var(--cobalto)}.a4-zona{display:grid;grid-template-columns:150px 1fr 56px;gap:10px;align-items:center;font-size:13px;margin:0 0 6px}.a4-zona b{text-align:right;font-variant-numeric:tabular-nums}
+.a4-tareas li{padding:8px 11px;border-radius:10px;background:#f4f7fc}.a4-tareas li.en_ejecucion{background:var(--azul-suave)}.a4-tareas li p{margin:2px 0 6px;font-size:12.5px;color:#3b4660}.a4-tareas li span{color:var(--gris);font-size:13px}
+.a4-frio{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:12px;padding:10px 14px;border-radius:12px;background:#eef7ff;border:1px solid #cfe5f8}.a4-frio p{margin:0;font-size:12.5px;color:var(--gris)}.a4-frio strong{font:700 24px var(--titulos);color:var(--cobalto)}.a4-frio small{display:block;color:var(--gris)}
+.a4-frio svg{width:55%;max-width:240px;height:52px}.a4-frio.fuera{background:var(--mal-f);border-color:#f0b9ba}.a4-frio.fuera strong{color:var(--mal-t)}
+.a4-inc li{border:1px solid var(--borde);border-radius:10px;padding:8px 12px;background:#fff}.a4-inc li.abierto{border-left:5px solid var(--aviso)}.a4-inc li.cerrado{border-left:5px solid var(--bien)}
+.a4-inc summary{cursor:pointer}.a4-inc small{color:var(--gris)}.a4-pasos{margin:8px 0 0;padding-left:20px;display:grid;gap:4px;font-size:13px}.a4-pasos li{border:0;padding:0;background:none}.a4-pasos li.pendiente{color:#8a94ab}.a4-pasos p{margin:1px 0 0;color:#3b4660}.a4-pasos time{color:var(--gris);font-size:12px}
+.a4-decision{margin:8px 0 0;font-size:13px;font-weight:600;color:var(--cobalto)}
+.chip-g{display:inline-block;border-radius:99px;padding:0 8px;font:600 11.5px/1.7 var(--texto);background:#edf0f6;color:#475269}.chip-g.g-alta{background:var(--mal-f);color:var(--mal-t)}.chip-g.g-media{background:var(--aviso-f);color:var(--aviso-t)}
+/* Inventario: solo producto, disponible, cuarentena e inspección. */
+.a4-inv{width:100%;border-collapse:collapse;background:#fff}.a4-inv th,.a4-inv td{padding:12px 14px;border-bottom:1px solid var(--borde);text-align:left;vertical-align:top}
+.a4-inv thead th{font:600 13px var(--texto);color:var(--gris);background:#f6f8fc}.a4-inv .n{text-align:right}.a4-inv td strong{display:block;font:700 20px var(--titulos);font-variant-numeric:tabular-nums}
+.a4-inv td small,.a4-inv th small{display:block;color:var(--gris);font:500 12px var(--texto);margin-top:2px}.a4-inv .cero{color:#9aa5bd;font-size:18px}.a4-inv tfoot th,.a4-inv tfoot td{background:#f6f8fc;border-bottom:0}
+.chip-frio{display:inline!important;background:#dff3fd;color:#075985!important;border-radius:99px;padding:1px 8px;font-weight:600}
+.a4-prod{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:10px 14px;margin:0 0 10px}.a4-prod summary{cursor:pointer;font:650 15px var(--texto)}.a4-prod summary small{font-weight:500;color:var(--gris);margin-left:6px}
+.a4-prod .a4-lotes{margin-top:10px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+@media (max-width:980px){.a4-cols{grid-template-columns:minmax(0,1fr)}.a4-kpi{grid-template-columns:minmax(0,1fr)}.a4-zona{grid-template-columns:120px 1fr 50px}}
+
+/* ---------- Gemelo 3D del almacén ---------- */
+.e3d-buscar{display:flex;gap:4px;background:rgba(255,255,255,.94);border:1px solid #d9e0ec;border-radius:10px;padding:4px;backdrop-filter:blur(6px)}
+.e3d-buscar input{border:0;background:#f3f6fb;border-radius:7px;padding:6px 9px;font:500 13px/1 inherit;width:190px;color:#1f2a44}.e3d-buscar input:focus{outline:2px solid #1f5fd6}
+.e3d select{font:600 12.5px/1 inherit;border:1px solid #d9e0ec;background:#fff;color:#33436b;border-radius:8px;padding:6px 8px;margin-left:4px}
+.e3d-hora{position:absolute;right:12px;top:58px;background:rgba(15,39,99,.92);color:#fff;border-radius:10px;padding:6px 12px;font:500 13px/1.2 inherit;display:flex;gap:8px;align-items:baseline;pointer-events:none}
+.e3d-hora b{font:700 20px/1 inherit;font-variant-numeric:tabular-nums}.e3d-hora small{opacity:.75}.e3d-hora:empty{display:none}
+.e3d-alm3 .e3d-ficha{top:104px;max-height:calc(100% - 180px)}
+.e3d-pie span{display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap}.e3d-pie span i{width:10px;height:10px;border-radius:3px;display:inline-block}.e3d-pie span i.aro{background:none;border:2px solid;height:10px}
+.e3d-pie{flex-wrap:wrap;max-width:min(70%,640px);justify-content:flex-end;gap:6px 14px}.e3d-mal{color:#a72224;font-weight:700}
+.e3d-causa{margin:10px 0 0;font-size:12.5px;color:#a72224}
+.e3d-grande{position:fixed!important;inset:0;z-index:1000;height:100vh!important;width:100vw;max-height:none;border-radius:0;border:0}
+body.e3d-bloq{overflow:hidden}
+@media (max-width:760px){.e3d-buscar input{width:130px}.e3d-hora{top:auto;bottom:62px}}
+
+.e3d-alm3 .e3d-sup{padding-right:150px}.e3d-alm3 .e3d-hora{top:12px}
+.e3d-alm3 .e3d-camaras{max-width:52%;flex-wrap:wrap}.e3d-alm3 .e3d-pie{max-width:46%}
