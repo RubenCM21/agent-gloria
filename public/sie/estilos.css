@@ -1067,3 +1067,5 @@ body.e3d-bloq{overflow:hidden}
 
 .e3d-alm3 .e3d-sup{padding-right:150px}.e3d-alm3 .e3d-hora{top:12px}
 .e3d-alm3 .e3d-camaras{max-width:52%;flex-wrap:wrap}.e3d-alm3 .e3d-pie{max-width:46%}
+
+.reloj-etq{font:600 11.5px var(--texto);color:var(--tinta-2,#5b6472);margin-right:2px}

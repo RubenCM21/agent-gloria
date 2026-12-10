@@ -76,8 +76,8 @@ test('Compras: recepción aceptada, factura cotejada y pago asientan sin descuad
   w.hasta(w.d(20));
   e=cuadra(w);
   assert.equal(w.s.compras[0].factura.estado,'PAGADA');
-  // Tras pagar FP-001-1 solo queda lo que aún no se cancela: los 200 recibidos después y no facturados, y la factura de la segunda compra automática.
-  const pendiente=dinero2(200+w.s.compras[1].factura.total);
+  // Tras pagar FP-001-1 solo queda lo que aún no se cancela: los 200 recibidos después y no facturados, más las facturas de otras compras que sigan abiertas.
+  const pendiente=dinero2(200+w.s.compras.slice(1).reduce((t,c)=>t+(c.factura&&c.factura.estado!=='PAGADA'?c.factura.total:0),0));
   assert.equal(mayor(e.libro)[42].saldo,pendiente,'cuentas por pagar = recepciones sin facturar + facturas no vencidas');
 });
 const dinero2=n=>Math.round(n*100)/100;

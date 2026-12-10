@@ -20,7 +20,7 @@ test('No pide confirmar el pedido hasta tener confirmados la entrega, el horario
   assert.ok(!x.caso().pedido,'Aceptar la entrega no registra el pedido');
   assert.ok(!/¿Registro el pedido/.test(t1),'Todavía faltan cosas por confirmar');
   const t2=await x.dice('Sí');
-  assert.match(t2,/¿Registro el pedido ahora\?/);
+  assert.match(t2,/¿(Registro el pedido ahora|Lo registro)\?/);
   assert.ok(!x.caso().pedido);
   const t3=await x.dice('Confirmo el pedido');
   assert.match(t3,/Registré tu pedido PED-001/);

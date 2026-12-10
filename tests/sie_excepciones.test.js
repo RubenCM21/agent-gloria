@@ -93,7 +93,7 @@ test('Precio y forma de pago no cambian después de confirmar',()=>{
 
 test('Falla correctiva: Planeamiento refuerza la producción solo, la promesa no cambia y Finanzas registra el gasto',()=>{
   const w=confirmar300();
-  w.hacer('registrar_falla',{activo:'ACT-UHT-ENV',horas:3,fecha:w.d(2),motivo:'Falla de sellado'},'mantenimiento');
+  w.hacer('registrar_falla',{activo:'M05',horas:3,fecha:w.d(2),motivo:'Falla de sellado'},'mantenimiento');
   const ot=w.s.ordenesTrabajo.find(o=>o.tipo==='CORRECTIVA');
   assert.deepEqual([ot.estado,ot.fecha,ot.horas],['PROGRAMADA',w.d(2),3],'La orden correctiva se abre y programa sola');
   const c=w.caso();
@@ -104,21 +104,21 @@ test('Falla correctiva: Planeamiento refuerza la producción solo, la promesa no
   assert.ok(w.s.contingencias.every(g=>g.estado==='POR_PAGAR'&&g.total>g.base&&g.caso===c.id));
   assert.ok(w.s.eventos.some(e=>/sostuvo la promesa/.test(e.titulo)),'El agente deja constancia de que no hubo que molestar al cliente');
   w.hastaHora(w.d(2),'07:00');
-  assert.equal(estadoActivo(w.s,w.s.activos.find(a=>a.id==='ACT-UHT-ENV')).estado,'EN_CORRECTIVO','La máquina figura en mantenimiento correctivo mientras dura la reparación');
+  assert.equal(estadoActivo(w.s,w.s.activos.find(a=>a.id==='M05')).estado,'EN_CORRECTIVO','La máquina figura en mantenimiento correctivo mientras dura la reparación');
 });
 
 test('Falla correctiva: con el refuerzo la línea cubre lo comprometido y el técnico cierra la orden',()=>{
   const w=confirmar300();
-  w.hacer('registrar_falla',{activo:'ACT-UHT-ENV',horas:3,fecha:w.d(2),motivo:'Falla de sellado'},'mantenimiento');
-  w.falla('registrar_falla',{activo:'ACT-UHT-ENV',horas:1,motivo:'Otra'},'mantenimiento',/ya tiene una orden correctiva/);
+  w.hacer('registrar_falla',{activo:'M05',horas:3,fecha:w.d(2),motivo:'Falla de sellado'},'mantenimiento');
+  w.falla('registrar_falla',{activo:'M05',horas:1,motivo:'Otra'},'mantenimiento',/ya tiene una orden correctiva/);
   w.hasta(w.d(2));
   const lote=w.lote('LT-UHT-1217');
-  assert.equal(lote.cajas,900,'Con horas extra y máquina tercerizada produce lo planeado');
+  assert.equal(lote.cajas,350,'Con horas extra y máquina tercerizada produce lo planeado');
   const ot=w.s.ordenesTrabajo.find(o=>o.tipo==='CORRECTIVA');
   assert.equal(w.s.ordenesTrabajo.find(o=>o.id===ot.id).estado,'CERRADA','Mantenimiento cierra la orden solo al terminar la reparación y la liberación sanitaria');
   w.falla('cerrar_ot',{ot:ot.id},'mantenimiento',/abierta/);
-  assert.notEqual(estadoActivo(w.s,w.s.activos.find(a=>a.id==='ACT-UHT-ENV')).estado,'EN_CORRECTIVO');
-  assert.ok(lote.reforzada||w.s.activos.find(a=>a.id==='ACT-UHT-ENV').reforzada,'Tras la intervención se refuerza la inspección');
+  assert.notEqual(estadoActivo(w.s,w.s.activos.find(a=>a.id==='M05')).estado,'EN_CORRECTIVO');
+  assert.ok(lote.reforzada||w.s.activos.find(a=>a.id==='M05').reforzada,'Tras la intervención se refuerza la inspección');
 });
 
 test('Calidad bloquea el lote reservado: Planeamiento cubre la entrega con otra fuente sin atención personal',()=>{

@@ -8,23 +8,27 @@ import {tareas,etapas} from '../lib/sie/orquestador.js';
 import {cumplimiento} from '../lib/sie/gerencial.js';
 import {vista} from '../lib/sie/vista.js';
 
-test('A2: disponible 200 = 260 físico − 40 reservado − 20 en inspección; capacidad 150 libre (sin la parada serían 450)',()=>{
+test('A2: disponible 200 = 260 físico − 40 reservado − 20 en inspección; capacidad 120 libre (sin la parada serían 180)',()=>{
   const w=mundo();
   const a=atp(w.s,'PRD-001',w.d(3));
   assert.deepEqual([a.fisico,a.reservado,a.retenido,a.disponible],[260,40,20,200]);
   const c=capacidad(w.s,w.s.plan.find(p=>p.id==='OP-UHT-1217'));
-  assert.deepEqual([c.nominal,c.efectiva,c.comprometido,c.libre],[1200,900,750,150]);
-  assert.equal(c.nominal-c.comprometido,450);
+  // Línea UHT: 60 cajas/h (cuello de botella M05), 50 min de arranque de la ruta y 1 h de preventivo ese día.
+  assert.deepEqual([c.nominal,c.efectiva,c.comprometido,c.libre],[430,370,250,120]);
+  assert.equal(c.nominal-c.comprometido,180);
 });
 
-test('La capacidad también depende de los materiales: la orden de D+7 solo tiene envases para lo que llega en la compra',()=>{
+test('La capacidad también depende de los materiales: la orden de D+7 solo tiene envases para lo que queda si no llega la compra',()=>{
   const w=mundo();
   const p=w.s.plan.find(x=>x.id==='OP-UHT-1222');
-  const c=capacidad(w.s,p);
-  // La compra automática trae 12 000 envases antes de esa orden: alcanzan para 1 016 cajas (200 + 12 000 = 12 200 ÷ 12).
-  assert.equal(c.porMaterial,1016);
-  assert.equal(c.libre,16);
+  // Con la compra automática (12 000 envases antes de esa orden) la línea no se limita por envases.
+  assert.equal(capacidad(w.s,p).porMaterial,430);
   assert.equal(w.s.compras.length,1);
+  // Sin la compra, quedan 11 000 − 300 × 12 = 7 400 envases tras la orden de D+2: alcanzan para 616 cajas; con stock bajo, solo para lo que haya.
+  w.s.compras[0].estado='ANULADA';w.s.materiales.find(m=>m.id==='MAT-ENV-UHT').stock=6000;
+  const c=capacidad(w.s,p);
+  assert.equal(c.porMaterial,200,'6 000 − 300 × 12 = 2 400 envases = 200 cajas');
+  assert.equal(c.limitante,'MAT-ENV-UHT');
 });
 
 test('Recorrido 300/200 completo con las cifras del documento',()=>{
@@ -67,7 +71,7 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.equal(w.s.ordenesTrabajo.find(o=>o.id==='OT-UHT-014').estado,'CERRADA');
   assert.equal(w.s.plan.find(p=>p.id==='OP-UHT-1217').estado,'TERMINADO');
   const lote=w.lote('LT-UHT-1217');
-  assert.deepEqual([lote.cajas,lote.estado,lote.ubicacion],[900,'EN_INSPECCION','Q-INSP']);
+  assert.deepEqual([lote.cajas,lote.estado,lote.ubicacion],[350,'EN_INSPECCION','Q-INSP'],'250 comprometidas + 100 del pedido nuevo');
   assert.equal(w.lote('LT-UHT-1217').fase,'CUARENTENA','El lote nuevo no se libera antes de sus 7 días de evaluación');
   w.falla('decidir_lote',{lote:'LT-UHT-1217',decision:'LIBERAR'},'calidad',/desconocida/);
   // El lote que ya estaba en inspección llegó a sus resultados: Calidad lo decide y el WMS lo pasa a disponible.

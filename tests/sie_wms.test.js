@@ -48,7 +48,7 @@ test('Recorrido: la producción llega a recepción, pasa sola a cuarentena y el 
   w.hasta(w.d(2));
   const v=invariantes(w);
   const nuevas=v.palets.filter(p=>p.lote==='LT-UHT-1217');
-  assert.equal(nuevas.length,15,'900 cajas = 15 paletas de 60');
+  assert.equal(nuevas.length,6,'350 cajas = 6 paletas (5 de 60 y una de 50)');
   const mv=v.movimientos.filter(m=>m.lote==='LT-UHT-1217');
   assert.ok(mv.some(m=>m.tipo==='INGRESO'&&/Producción OP-UHT-1217/.test(m.motivo)),'El ingreso cita la orden de producción');
   const q=mv.filter(m=>m.tipo==='INGRESO'&&/cuarentena/i.test(m.motivo));

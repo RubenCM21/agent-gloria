@@ -21,7 +21,7 @@ import {conteo} from '../lib/sie/logistica.js';
 
 // ---------- Utilidades ----------
 // Lotes de prueba en un almacén archivado (sin paletas ni tareas de piso): solo ejercitan el motor de calidad.
-function lotes(w,n,{prefijo='T',producto='PRD-001',maquinas=['ACT-UHT-ENV']}={}){
+function lotes(w,n,{prefijo='T',producto='PRD-001',maquinas=['M05']}={}){
   const ids=[];
   for(let i=0;i<n;i++){
     const l={id:`LT-${prefijo}-${i}`,producto,almacen:'ALM-AQP',cajas:60,estado:'EN_INSPECCION',vence:'2027-06-09',producido:w.s.hoy,origen:'Prueba',equipo:null,ubicacion:'Q-INSP',historial:[],maquinas:[...maquinas]};
@@ -89,9 +89,9 @@ test('Falla sobre un lote que ya está en inspección: 100 % de bloqueo',()=>{
 test('Falla grave: bloquea el 100 % de los lotes afectados que aún no se liberaron; un lote liberado o de otra máquina conserva su estado; la máquina vuelve sola',()=>{
   const w=mundo('normal'),N=120,ids=lotes(w,N,{prefijo:'G'}),[otra]=lotes(w,1,{prefijo:'GO',maquinas:['ACT-OTRA']}),[liberado]=lotes(w,1,{prefijo:'GL'});
   w.lote(liberado).estado='LIBERADO';w.lote(liberado).fase=null;
-  const ot=registrarParada(w.s,{activo:'ACT-UHT-ENV',horas:6,motivo:'Falla grave de prueba'},{actor:'Prueba'});
+  const ot=registrarParada(w.s,{activo:'M05',horas:6,motivo:'Falla grave de prueba'},{actor:'Prueba'});
   avanzarReloj(w.s,1);
-  const a=w.s.activos.find(x=>x.id==='ACT-UHT-ENV');
+  const a=w.s.activos.find(x=>x.id==='M05');
   assert.equal(a.intervencion.gravedad,'GRAVE');
   avanzarReloj(w.s,CALIDAD_CFG.inspeccionExtraordinariaMin+5);
   assert.equal(cuenta(w,ids,l=>l.estado==='RETENIDO'),N,'Falla grave: bloqueo seguro');
@@ -145,13 +145,13 @@ test('Bloqueo directo: el lote se bloquea al 100 %; máquinas con problema 5 % /
 test('Bloqueo directo: solo se revisan las máquinas de la ruta del lote y cada una se recupera sola (revisión, reparación, limpieza y liberación sanitaria)',()=>{
   const w=mundo('normal');
   for(const l of w.s.lotes)if(l.calidad)l.calidad.extraordinario=true;
-  const [id]=lotes(w,1,{prefijo:'R',maquinas:['ACT-UHT-ENV']});
+  const [id]=lotes(w,1,{prefijo:'R',maquinas:['M05']});
   const r=bloqueoDirecto(w.s);
   assert.equal(r.lote,id);
-  assert.deepEqual(r.revisadas,['ACT-UHT-ENV']);
+  assert.deepEqual(r.revisadas,['M05']);
   const tocadas=w.s.activos.filter(a=>a.intervencion&&a.intervencion.lote===id).map(a=>a.id);
-  assert.deepEqual(tocadas,['ACT-UHT-ENV'],'Ninguna máquina ajena al lote se detiene');
-  const a=w.s.activos.find(x=>x.id==='ACT-UHT-ENV'),fases=a.intervencion.fases.map(f=>f.fase);
+  assert.deepEqual(tocadas,['M05'],'Ninguna máquina ajena al lote se detiene');
+  const a=w.s.activos.find(x=>x.id==='M05'),fases=a.intervencion.fases.map(f=>f.fase);
   assert.equal(fases[0],'REVISION');assert.equal(fases.at(-1),'LIBERACION_SANITARIA');
   assert.equal(a.intervencion.fases[0].fin-a.intervencion.fases[0].ini,CALIDAD_CFG.revisionMaquinaMin,'Revisión de 30 minutos por máquina');
   if(a.intervencion.problema)assert.deepEqual(fases,['REVISION','REPARACION','LIMPIEZA_PRUEBAS','LIBERACION_SANITARIA']);
