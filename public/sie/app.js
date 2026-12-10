@@ -7,6 +7,7 @@ import {a4Vivo} from './agentes.js';
 import {visorDocumento,documentoImprimible} from './documentos.js';
 import {relevantes,VERBOS,nombreCliente} from './comun.js';
 import {hojaIncidencias} from './tms.js';
+import {recalcularReceta} from './abastecimiento.js';
 
 const $=s=>document.querySelector(s);
 const el={barra:$('#barra'),cab:$('#cabecera'),main:$('#contenido'),chat:$('#chat'),hoja:$('#hoja')};
@@ -149,8 +150,6 @@ function pintarBarra(){
       ${enlace('#/agente/A0',r.param==='A0',`<i class="codigo">A0</i>`,'Orquestador')}
       <h2>Agentes</h2>
       ${v.agentes.filter(a=>a.id!=='A0'&&!a.modulo).map(a=>enlace(`#/agente/${a.id}`,r.param===a.id,`<i class="codigo">${a.id}</i>`,esc(a.nombre),por(a.id))).join('')}
-      <h2>Módulos especializados</h2>
-      ${v.agentes.filter(a=>a.modulo).map(a=>enlace(`#/agente/${a.id}`,r.param===a.id,`<i class="codigo">${a.id}</i>`,esc(a.nombre),por(a.id))).join('')}
       <h2>Control y datos</h2>
       ${enlace('#/controles',r.nombre==='controles',icono('control'),'Controles',v.aprobaciones.length)}
       ${enlace('#/indicadores',r.nombre==='indicadores',icono('indicadores'),'Indicadores')}
@@ -223,6 +222,7 @@ function pintarContenido(){
   el.main.className=`contenido v-${r.nombre}`;
   el.main.innerHTML=html;
   montarEscenas(el.main,S);
+  for(const b of el.main.querySelectorAll('[data-receta]'))recalcularReceta(b);
   for(const s of el.main.querySelectorAll('details>summary'))if(abiertos.has(s.textContent))s.parentElement.open=true;
   const a=r.nombre==='agente'&&v.agentes?.find(x=>x.id===r.param);
   document.title=`${a?`${a.id} ${a.nombre}`:SECCIONES[r.nombre]||'Torre de control'} | Centro SIE`;
@@ -401,6 +401,7 @@ document.addEventListener('click',async e=>{
   if(d.reloj)return accionar('reloj_estado',{corriendo:d.reloj==='iniciar'},'sistema',{mensaje:false});
   if(d.decir!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(d.decir);}
   if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};if(d.a5Ver)S.ui.a5viaje=d.a5Ver;if(/^ag\w+$/.test(k)&&location.hash!==`#/agente/${k.slice(2)}`){location.hash=`#/agente/${k.slice(2)}`;return;}return pintarContenido();}
+  if(d.ui!==undefined){const [k,...r]=d.ui.split(':'),val=r.join(':');S.ui[k]=S.ui[k]===val?'':val;return pintarContenido();}
   if(d.etapa!==undefined){S.ui.etapa=S.ui.etapa===d.etapa?'':d.etapa;return pintarContenido();}
   if(d.verCaso){S.ui.caso=d.verCaso;location.hash='#/';return pintarContenido();}
   if(d.puntos!==undefined)return hojaPuntos();
@@ -467,6 +468,10 @@ document.addEventListener('click',async e=>{
   if(d.reiniciar!==undefined)return reiniciar();
 });
 
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.matches?.('[data-a3-cajas]')){S.ui.a3cajas=t.value;recalcularReceta(t);}
+});
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.matches('[data-velocidad]')){accionar('reloj_estado',{vel:Number(t.value)||60},'sistema',{mensaje:false});return;}

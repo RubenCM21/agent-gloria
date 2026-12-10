@@ -4,7 +4,8 @@ import {corto,lineas,rol,f,chipAgente,nombreAgente,casoActual,relevantes,entrada
 import {estadoViaje} from './mapa.js';
 import {tabDocumentos,tabHistorial} from './documentos.js';
 import {panelA5} from './tms.js';
-import {panelA2} from './planeamiento.js';
+import {panelA2,ganchos} from './planeamiento.js';
+import {panelAbastecimiento} from './abastecimiento.js';
 
 const sec=(titulo,cuerpo)=>`<section><h2>${esc(titulo)}</h2>${cuerpo}</section>`;
 const cifras=lista=>`<dl class="cifras chicas">${lista.map(([t,val,nota,tono])=>`<div class="${tono||''}"><dt>${esc(t)}</dt><dd>${esc(val)}</dd>${nota?`<p>${esc(nota)}</p>`:''}</div>`).join('')}</dl>`;
@@ -67,14 +68,7 @@ export function panelA1(v,ui){
     ${c?.reclamos?.length?sec('Atenciones personales',tabla([{t:'ID'},{t:'Motivo'},{t:'Responsable'},{t:'Estado'},{t:'Respuesta'}],c.reclamos.map(r=>[r.id,esc(r.detalle),esc(r.responsable),estado(r.estado==='ATENDIDO'?'CUMPLIDO':'PENDIENTE',r.estado==='ATENDIDO'?'Atendido':'Abierto'),esc(r.respuesta||'—')])),'Reclamos y anulaciones: los responde una persona, no el agente.'):''}`;
 }
 
-// ---------- A3 Abastecimiento ----------
-export function panelAbastecimiento(v,ui){
-  return `${sec('Materiales y compras',`${tabla([{t:'Material'},{t:'Stock',n:1},{t:'Necesidad',n:1},{t:'Por recibir',n:1},{t:'Proyectado',n:1},{t:'Reorden',n:1}],
-      v.materiales.map(m=>[esc(m.nombre),num(m.stock),num(m.bruta),num(m.porRecibir),`<span class="${m.proyectado<m.reorden?'mal-texto':''}">${num(m.proyectado)}</span>`,num(m.reorden)]))}
-      ${tabla([{t:'Orden'},{t:'Proveedor'},{t:'Ordenado',n:1},{t:'Aceptado',n:1},{t:'Importe',n:1},{t:'Llega'},{t:'Estado'}],
-        v.compras.map(x=>[`<strong>${x.id}</strong>`,esc(x.proveedorNombre),num(x.cantidad),num(x.aceptada),soles(x.subtotal),f(v,x.eta),estado(x.estado,x.estado==='PARCIAL'?'Recepción parcial':undefined)]),{vacio:'Sin órdenes de compra: el stock proyectado alcanza.'})}
-      <form data-forma="proponer_compra" class="en-linea"><label>Material<select name="material">${v.materiales.map(m=>`<option value="${m.id}">${esc(m.nombre)}</option>`).join('')}</select></label><label>Cantidad<input type="number" name="cantidad" min="1" value="12000"></label><button class="boton suave">Forzar una compra</button></form>`)}`;
-}
+// ---------- A3 Abastecimiento: vive en abastecimiento.js ----------
 
 // ---------- PM Mantenimiento ----------
 function tarjetaMaquina(v,m){
@@ -259,6 +253,7 @@ export function a4Vivo(v,ui){
         <section class="a4-ancho"><h2>Incidentes abiertos</h2>${incidentesA4(v)}</section>
       </div>`;
   }
+  if(act==='cal')return panelQM(v,ui);
   if(act==='inv')return `${sec('Existencias por producto',tablaInventario(v))}${sec('Lotes por producto',lotesPorProducto(v))}`;
   if(act==='ops'){
     const sig=tareasA4(v,{modo:'siguientes'}),recientes=[...A.lotes].filter(l=>l.producido).sort((x,y)=>String(y.producido).localeCompare(String(x.producido))||(ORDEN_CAT[x.categoria]-ORDEN_CAT[y.categoria])).slice(0,8);
@@ -276,7 +271,7 @@ export function a4Vivo(v,ui){
 }
 
 export function panelA4(v,ui){
-  const T=pestanas(ui,'a4',[['gen','Vista general'],['inv','Inventario'],['ops','Operaciones actuales'],['rec','Recursos'],['his','Historial y documentos']],'gen');
+  const T=pestanas(ui,'a4',[['gen','Vista general'],['inv','Inventario'],['ops','Operaciones actuales'],['cal','Calidad y lotes'],['rec','Recursos'],['his','Historial y documentos']],'gen');
   const ajustes=v.aprobaciones.some(a=>a.agente==='A4')?sec('Ajustes por autorizar',listaControles(v,{agente:'A4'})):'';
   return `${T.html}${ajustes}${T.act==='gen'?'<div class="e3d-marco a4-3d" data-escena="wms"></div>':''}<div id="a4-vivo" class="a4-vivo">${a4Vivo(v,ui)}</div>`;
 }
@@ -328,4 +323,5 @@ export function panelA6(v){
       <form data-forma="abono_sin_identificar" class="en-linea"><label>Depósito sin identificar (S/)<input type="number" name="monto" step="0.01" value="500"></label><button class="boton suave">Simular depósito</button></form>`,'La conciliación corre sola con cada movimiento. Un depósito que no se identifica va al control C4.')}`;
 }
 
+ganchos.mantenimiento=(v,ui)=>`<h2 class="sec-sola">Estado de las máquinas</h2>${panelPM(v,ui)}`;
 export const PANELES={A0:panelA0,A1:panelA1,A2:panelA2,A3:panelAbastecimiento,PM:panelPM,QM:panelQM,A4:panelA4,A5:panelA5,A6:panelA6};

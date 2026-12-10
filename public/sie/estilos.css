@@ -1115,3 +1115,42 @@ body.e3d-bloq{overflow:hidden}
 .pasos-inc li{display:flex;gap:10px;align-items:flex-start;font-size:13px}.pasos-inc li>span{flex:none;color:var(--gris)}.pasos-inc li.listo>span{color:var(--bien-t)}.pasos-inc li.actual>span{color:var(--azul)}
 .pasos-inc small{display:block;color:var(--gris)}
 @media (max-width:760px){.op-detalle-cuerpo,.op-datos{grid-template-columns:1fr}.g-eje,.g-fila{grid-template-columns:110px minmax(520px,1fr)}}
+
+/* ---------- Planta 3D, modelo de decisión y Abastecimiento ---------- */
+.e3d-planta3 .e3d-ficha{top:104px;width:290px;max-height:calc(100% - 180px)}
+.p3-capas button{font-size:12.5px}
+.p3-tipo{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:#e8eefb;color:#33436b;font-size:11px;font-weight:700}
+.p3-relaciones{margin-top:12px;display:grid;gap:8px;border-top:1px solid #e5eaf3;padding-top:10px}
+.p3-relaciones p{margin:0;display:grid;gap:4px}.p3-relaciones small{color:#6b7a99;font-weight:600}
+.p3-relaciones span{display:flex;flex-wrap:wrap;gap:4px}
+.p3-rel{border:1px solid #cfd9ee!important;background:#f5f8fe!important;padding:4px 8px!important;font-size:12px!important;text-align:left}
+.p3-rel:hover{background:#e6eefc!important}
+.p3-chip{display:inline-block;padding:2px 8px;border-radius:99px;color:#fff;background:var(--c,#64748b);font-size:11.5px;font-weight:700}
+.p3-lote{display:inline-block;padding:2px 7px;border-radius:6px;background:#f1f4fa;font-size:11.5px;color:#33436b}
+.escalera{list-style:none;margin:0;padding:0;display:grid;gap:8px;counter-reset:n}
+.escalera li{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;padding:10px 12px;border:1px solid #e1e7f2;border-radius:12px;background:#fff}
+.escalera li>b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#0f2763;color:#fff;font-size:14px}
+.escalera p{margin:2px 0 0;color:#5b6b8c;font-size:13.5px}
+.decisiones{display:grid;gap:12px}
+.decision{border:1px solid #e1e7f2;border-radius:12px;padding:12px 14px;background:#fff}
+.decision header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;align-items:baseline}
+.decision p{margin:8px 0 6px;font-size:14px}
+.alternativas-op{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;font-size:13px;color:#5b6b8c}
+.alternativas-op li{padding:5px 9px;border-radius:8px;background:#f6f8fc}
+.alternativas-op li.elegida{background:#e5f6ec;color:#14683a;font-weight:600}
+.a3-prod{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.receta header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:end;margin-bottom:10px}
+.receta h3 small{display:block;font-weight:500;color:#6b7a99}
+.receta-cajas{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:#33436b}
+.receta-cajas input{width:120px;padding:7px 9px;border:1px solid #cfd9ee;border-radius:8px;font:600 15px/1 inherit}
+.receta-tabla td.cob{width:150px}
+.cob-barra{display:block;height:8px;border-radius:99px;background:#e8edf6;overflow:hidden}
+.cob-barra i{display:block;height:100%;background:#16a34a}.cob-barra i.falta{background:#dc2626}
+.ficha-insumo{margin-top:14px;border:1px solid #d4dff3;border-radius:14px;padding:14px 16px;background:#f9fbff}
+.ficha-insumo header{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.ficha-insumo h4{margin:14px 0 6px;font-size:13.5px;color:#33436b}
+.tanques{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.tanque{border:1px solid #e1e7f2;border-radius:12px;padding:12px 14px;background:#fff}.tanque h3{margin:0 0 8px;font-size:15px}.tanque h3 small{color:#6b7a99;font-weight:500}
+.sec-sola{margin:26px 0 10px;font-size:17px}
+.e3d-planta3 .e3d-camaras{max-width:54%;flex-wrap:wrap}.e3d-planta3 .e3d-pie{max-width:44%}
+.tq-niv{margin:8px 0 2px;font-size:13.5px;color:#33436b}.tq-niv strong{font-size:18px;color:#0f2763}

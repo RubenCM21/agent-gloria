@@ -5,7 +5,9 @@ import {esc,soles,num,fecha,dplus,icono,estado,tabla,medidor,barra} from './ui.j
 import {casoActual,lineas,f,corto} from './comun.js';
 import {tabDocumentos,tabHistorial} from './documentos.js';
 
-const TABS=[['programa','Programa de producción'],['calendario','Calendario de máquinas'],['demanda','Demanda e inventarios'],['capacidad','Capacidad y materiales'],['incidencias','Incidencias y replanificaciones'],['historial','Historial y documentos']];
+const TABS=[['programa','Programa de producción'],['decision','Modelo de decisión'],['calendario','Máquinas y mantenimiento'],['planta','Planta 3D'],['demanda','Demanda e inventarios'],['capacidad','Capacidad y materiales'],['incidencias','Incidencias y replanificaciones'],['historial','Historial y documentos']];
+// Los módulos de Mantenimiento y Calidad no tienen pestaña propia: sus pantallas se enganchan aquí y en Almacén (las registra agentes.js).
+export const ganchos={mantenimiento:null};
 const ESTADO_OP={PROGRAMADO:['info','Programada'],TERMINADO:['bien','Terminada'],INTERRUMPIDA:['mal','Interrumpida'],CANCELADA:['neutro','Cancelada']};
 const TIPO_CLASE={HABITUAL:'',ADICIONAL:'adic',EMERGENCIA:'emer',RECUPERACION:'recu'};
 const nav=(ui,def='programa')=>{const act=(ui.tab||{}).a2||def;
@@ -84,7 +86,45 @@ function calendario(v,ui){
   const k=v.a2.calendario,enInt=k.filas.filter(f=>f.estado==='INTERVENCION').length,parar=k.filas.flatMap(f=>f.barras).filter(b=>b.tipo==='CORRECTIVO'||b.tipo==='PREVENTIVO').length;
   return `${cifras([['Máquinas',k.filas.length,'18 en la planta'],['En mantenimiento o limpieza',enInt,enInt?'fuera de servicio por ahora':'todas disponibles',enInt?'mal':'bien'],['Intervenciones en 3 días',parar,'preventivas y correctivas']])}
     ${sec('Programa de las máquinas',gantt(v,ui),'Cada barra es una orden en la máquina que le toca. Toca una barra de producción para ver su orden.')}
-    ${ui.a2det?detalleOP(v,ui.a2det):''}`;
+    ${ui.a2det?detalleOP(v,ui.a2det):''}
+    ${ganchos.mantenimiento?ganchos.mantenimiento(v,ui):''}`;
+}
+
+// ---------- 2b. Planta en 3D ----------
+function planta(v){
+  return `<p class="nota-panel">Cada pieza tiene su código. Toca una máquina, un tanque, una cisterna, un insumo o un producto para ver con qué se relaciona; la línea punteada une lo que está conectado.</p>
+    <div class="e3d-marco a4-3d" data-escena="planta"></div>`;
+}
+
+// ---------- 1b. Modelo de decisión ----------
+// Lo que Planeamiento lee, el orden en que decide y por qué eligió cada vez. Los números salen de lo ya calculado: aquí no se recalcula nada.
+const ESCALERA=[
+  ['Stock liberado','Si hay cajas liberadas y sin reservar, se usan primero.'],
+  ['Lotes por liberar','Lotes en cuarentena que Calidad libera antes de la fecha prometida.'],
+  ['Órdenes con cantidad libre','Una orden ya programada con cajas sin comprometer.'],
+  ['Reasignar entre pedidos','Un pedido con entrega posterior cede su stock si queda atendido a tiempo con otra fuente.'],
+  ['Producción adicional (turno ordinario)','Una orden nueva en la línea, en un día libre y con materiales.'],
+  ['Ampliar el horario','14:00–22:00, solo con personal habilitado y servicios disponibles.'],
+  ['Agrupar o reprogramar órdenes','Sumar cantidades a una orden existente o moverla sin romper entregas.'],
+  ['Fabricación de terceros','Maquila con proveedor habilitado; pasa por Calidad antes de venderse.'],
+  ['Proponer otra fecha al cliente','Solo si nada de lo anterior llega a tiempo.']];
+function decision(v){
+  const a=v.a2,ops=a.programa.filter(x=>x.estado!=='CANCELADA'),especiales=ops.filter(x=>x.tipo!=='HABITUAL'&&x.justificacion).slice(-6).reverse();
+  const nivelDe=(x)=>x.alternativas.find(k=>/^Elegida/.test(k.texto))?.nivel;
+  const usos=n=>especiales.filter(x=>nivelDe(x)===n).length;
+  const prod=a.demanda.productos.map(p=>{
+    const cap=a.capacidad.ordenes.filter(o=>o.corto===p.corto),libre=cap.reduce((t,o)=>t+Math.max(0,o.libre),0),lim=cap.find(o=>o.limitante)?.limitante;
+    return [`<strong>${esc(p.corto)}</strong>`,`${num(p.disponible)} <small>de ${num(p.fisico)} físicas</small>`,p.enInspeccion!=null?num(p.enInspeccion):'—',
+      p.primerRiesgo?`${p.primerRiesgo.estado==='FALTANTE'?'Faltante':'Bajo seguridad'} desde ${fecha(p.primerRiesgo.fecha)}`:'Cubierto 14 días',`${num(libre)} cajas libres en órdenes`,lim?`Limita: ${esc(lim)}`:'Sin límite de materiales'];});
+  return `${cifras([['Decisiones registradas',a.historial.decisiones.length,'últimas 14'],['Órdenes especiales',ops.filter(x=>x.tipo!=='HABITUAL').length,'emergencia, recuperación o por pedido'],
+      ['Incidencias abiertas',a.incidencias.abiertas.length,a.incidencias.abiertas.length?'en tratamiento':'ninguna',a.incidencias.abiertas.length?'mal':'bien'],['Propuestas esperando',a.incidencias.propuestas.length,'cotizaciones con producción nueva']])}
+    ${sec('Lo que lee ahora',tabla([{t:'Producto'},{t:'Disponible',n:1},{t:'En inspección',n:1},{t:'Inventario proyectado'},{t:'Capacidad'},{t:'Materiales'}],prod,{vacio:'Sin productos.'}),'Cada decisión parte de estos cinco datos: inventario, calidad, capacidad, materiales y pedidos comprometidos.')}
+    ${sec('Cómo decide, en orden',`<ol class="escalera">${ESCALERA.map(([t,d],i)=>`<li><b>${i+1}</b><div><strong>${esc(t)}</strong><p>${esc(d)}</p></div></li>`).join('')}</ol>`,'Siempre se prueba de arriba hacia abajo y se usa la primera que cumple la fecha prometida con lo que cuesta menos.')}
+    ${sec('Últimas órdenes especiales y por qué',especiales.length?`<div class="decisiones">${especiales.map(x=>`<article class="decision"><header><div><button type="button" class="enlace-doc" data-doc="${esc(x.id)}">${esc(x.id)}</button> <span class="op-tipo ${TIPO_CLASE[x.tipo]}">${esc(x.tipoTexto)}</span></div><small>${num(x.cantidad)} cajas de ${esc(x.corto)} · ${fx(v,x.fecha)}${x.costo?` · ${soles(x.costo)}`:''}</small></header>
+        <p>${esc(x.justificacion)}</p>
+        ${x.alternativas.length?`<ul class="alternativas-op">${x.alternativas.map(k=>`<li class="${/^Elegida/.test(k.texto)?'elegida':''}"><b>Nivel ${k.nivel}</b> ${esc(k.texto)}</li>`).join('')}</ul>`:''}</article>`).join('')}</div>`:'<p class="vacio">Todavía no hubo que crear órdenes de emergencia ni de recuperación: la reposición habitual alcanza.</p>',
+      'Cada orden guarda la alternativa elegida y las que se descartaron con su motivo.')}
+    ${a.historial.decisiones.length?sec('Registro de decisiones',tabla([{t:'Cuándo'},{t:'Decisión'},{t:'Detalle'}],a.historial.decisiones.slice(0,8).map(d=>[fx(v,d.fecha),esc(String(d.tipo).replaceAll('_',' ').toLowerCase()),esc(d.detalle)])),'No guarda más de lo necesario: lo demás está en el historial.'):''}`;
 }
 
 // ---------- 3. Demanda e inventarios ----------
@@ -168,6 +208,6 @@ function historial(v,ui){
 }
 
 export function panelA2(v,ui){
-  const n=nav(ui),cuerpo={programa,calendario,demanda,capacidad,incidencias,historial}[n.act];
+  const n=nav(ui),cuerpo={programa,decision,calendario,planta,demanda,capacidad,incidencias,historial}[n.act];
   return `${n.html}${cuerpo(v,ui)}`;
 }
