@@ -100,8 +100,12 @@ test('Falla correctiva: Planeamiento refuerza la producción solo, la promesa no
   assert.equal(c.cambios.filter(x=>x.estado==='POR_CLIENTE').length,0,'Un problema interno no se le avisa al cliente');
   assert.equal(c.entregas[1].fecha,w.d(11),'La promesa se sostiene');
   assert.equal(w.pendiente('RESOLVER_CAMBIO'),undefined,'Nadie tiene que resolver nada');
-  assert.ok(w.s.contingencias.length>0,'El refuerzo quedó como gasto');
-  assert.ok(w.s.contingencias.every(g=>g.estado==='POR_PAGAR'&&g.total>g.base&&g.caso===c.id));
+  assert.ok(w.s.contingencias.length>0,'Proteger lo ya confirmado dejó un gasto (horas adicionales de la propia orden)');
+  assert.ok(w.s.contingencias.every(g=>g.estado==='POR_PAGAR'&&g.total>g.base));
+  const rec=w.s.plan.find(p=>p.tipo==='RECUPERACION'&&p.producto==='PRD-001');
+  assert.ok(rec&&w.s.reservas.some(r=>r.estado==='ACTIVA'&&r.caso===c.id&&r.plan===rec.id),'El pedido afectado queda respaldado por una OP de recuperación creada solo por lo que faltaba');
+  const inc=w.s.aps.incidencias[0];
+  assert.equal(inc.pasos.length,12,'La incidencia registra los 12 pasos de la resolución de falla');
   assert.ok(w.s.eventos.some(e=>/sostuvo la promesa/.test(e.titulo)),'El agente deja constancia de que no hubo que molestar al cliente');
   w.hastaHora(w.d(2),'07:00');
   assert.equal(estadoActivo(w.s,w.s.activos.find(a=>a.id==='M05')).estado,'EN_CORRECTIVO','La máquina figura en mantenimiento correctivo mientras dura la reparación');
@@ -113,7 +117,7 @@ test('Falla correctiva: con el refuerzo la línea cubre lo comprometido y el té
   w.falla('registrar_falla',{activo:'M05',horas:1,motivo:'Otra'},'mantenimiento',/ya tiene una orden correctiva/);
   w.hasta(w.d(2));
   const lote=w.lote('LT-UHT-1217');
-  assert.equal(lote.cajas,350,'Con horas extra y máquina tercerizada produce lo planeado');
+  assert.equal(lote.cajas,250,'La orden protege lo ya comprometido (250 cajas) ampliando su horario con personal habilitado');
   const ot=w.s.ordenesTrabajo.find(o=>o.tipo==='CORRECTIVA');
   assert.equal(w.s.ordenesTrabajo.find(o=>o.id===ot.id).estado,'CERRADA','Mantenimiento cierra la orden solo al terminar la reparación y la liberación sanitaria');
   w.falla('cerrar_ot',{ot:ot.id},'mantenimiento',/abierta/);
