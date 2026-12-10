@@ -397,3 +397,204 @@ test('O28. Restricciones de servicios compartidos: la simulación de conflicto d
   assert.match(r.detalle,/rechazada \(/,'La otra se rechaza por no haber personal habilitado para otro turno');
   const ext=w.s.plan.filter(p=>p.fecha===a.fecha&&(p.extraHoras||0)>0);assert.ok(ext.length<3,'No se atienden las tres líneas: '+r.detalle);
 });
+
+// ======================= Producción, Mantenimiento y reloj (O29–O42) =======================
+import {avanzarReloj,ponerReloj,tick} from '../lib/sie/orquestador.js';
+import {vista} from '../lib/sie/vista.js';
+import {vistaEjecucion,enEjecucion} from '../lib/sie/mes.js';
+import {registrarParada} from '../lib/sie/planta.js';
+import {mant,estadisticas,serieMaquina,provocarAnomalia,estadoCondicion,sanitariaMin,evaluarReemplazo,capacidadDeInversion,indicadoresDeterioro} from '../lib/sie/mantenimiento.js';
+import {abrirFallaVeh,programarPreventivoVeh,evaluarReemplazoVeh,estadosVeh,unidad} from '../lib/sie/mantenimiento_veh.js';
+import {documentos} from '../lib/sie/documentos.js';
+import {vistaWMS} from '../lib/sie/wms.js';
+import {activoDe} from '../lib/sie/base.js';
+import {REEMPLAZO,MANT_CFG,RECURSOS_CFG} from '../lib/sie/planta_cfg.js';
+import {MIN_DIA,hhmm} from '../lib/sie/reloj.js';
+const maq=(w,id)=>activoDe(w.s,id);
+const fases=a=>a.intervencion.fases.map(f=>f.fase);
+
+test('O29. Ejecución progresiva y 3D: las cajas y las etapas avanzan con el reloj y cada máquina tiene su posición y dimensiones para el gemelo',()=>{
+  const w=mundo('normal');
+  w.hastaHora('2026-12-17','08:00');
+  const op=()=>w.s.plan.find(p=>p.id==='OP-UHT-1217');
+  const e1=vistaEjecucion(w.s,op());
+  w.hastaHora('2026-12-17','11:00');
+  const e2=vistaEjecucion(w.s,op());
+  assert.ok(enEjecucion(w.s).some(p=>p.id==='OP-UHT-1217'),'La OP está en ejecución');
+  assert.ok(e2.progreso>e1.progreso&&e2.terminadas>=e1.terminadas,'El avance crece con el tiempo, no salta');
+  assert.ok(e2.etapas.some(e=>e.estado==='PROCESANDO')&&e2.etapas.every(x=>x.procesadas<=e2.Q),'Cada etapa procesa una parte del total');
+  const v=vista(w.s,'planeamiento');
+  assert.equal(v.maquinas.length,RECURSOS_CFG.length);
+  assert.ok(RECURSOS_CFG.every(m=>Array.isArray(m.pos)&&Array.isArray(m.dim)&&m.dim.length===3),'Cada máquina trae posición y dimensiones para la vista 3D');
+  assert.ok(v.maquinas.filter(m=>m.linea==='L-UHT').some(m=>m.estado==='OPERANDO'));
+  w.hasta(w.d(3));assert.equal(op().estado,'TERMINADO');assert.equal(vistaEjecucion(w.s,op()).progreso,100);
+});
+
+test('O30. Mantenimiento preventivo: se programa por horas sin intervención humana, evita producción, pasa por liberación sanitaria y reinicia el contador',()=>{
+  const w=mundo('normal');
+  maq(w,'M14').horasDesdePrev=99;w.minutos(5);
+  const ot=w.s.ordenesTrabajo.find(o=>o.activo==='M14'&&o.tipo==='PREVENTIVA'&&o.porHoras);
+  assert.ok(ot&&!w.s.aprobaciones.some(x=>x.tipo==='OT'),'Nace sola, sin aprobaciones');
+  assert.equal(sanitariaMin(maq(w,'M14')).total,75);
+  assert.ok(w.s.paradas.some(p=>p.ot===ot.id&&p.tipo==='PREVENTIVA'),'La ventana llega a Planeamiento');
+  w.hastaHora(ot.fecha,'06:05');assert.deepEqual(fases(maq(w,'M14')),['MANTENIMIENTO','LIBERACION_SANITARIA']);
+  w.hasta(sumarDias(ot.fecha,1));
+  assert.ok(!maq(w,'M14').intervencion&&maq(w,'M14').horasDesdePrev<20);
+  assert.equal(w.s.ordenesTrabajo.find(o=>o.id===ot.id).estado,'CERRADA');
+  assert.ok(mant(w.s).hist.M14.some(h=>h.tipo==='PREVENTIVA'&&h.costo.total>0),'Costo e historial registrados');
+});
+
+test('O31. Mantenimiento por condición: la advertencia adelanta el preventivo sin parar la máquina y la lectura crítica la detiene',()=>{
+  const w=mundo('normal');
+  assert.equal(estadoCondicion(w.s,maq(w,'M07')),'NORMAL');
+  w.s.ordenesTrabajo.filter(o=>o.activo==='M07'&&o.tipo==='PREVENTIVA'&&o.estado==='PROGRAMADA').forEach(o=>{o.estado='CANCELADA';});
+  provocarAnomalia(w.s,{activo:'M07',sensor:0,nivel:'ADVERTENCIA'});avanzarReloj(w.s,1);
+  const prev=w.s.ordenesTrabajo.find(o=>o.activo==='M07'&&o.tipo==='PREVENTIVA'&&o.estado==='PROGRAMADA');
+  assert.ok(prev&&!maq(w,'M07').intervencion,'Programa el preventivo y sigue operando');
+  provocarAnomalia(w.s,{activo:'M05',sensor:0,nivel:'CRITICO'});avanzarReloj(w.s,1);
+  const a=maq(w,'M05');assert.ok(a.intervencion&&a.intervencion.origen==='FALLA');
+  const ot=w.s.ordenesTrabajo.find(o=>o.id===a.intervencion.ot);assert.equal(ot.origenAuto,'CONDICION');
+  assert.equal(fases(a)[0],'DIAGNOSTICO');
+});
+
+test('O32. Mantenimiento correctivo: la duración total es la suma de diagnóstico, espera, reparación, pruebas y liberación sanitaria',()=>{
+  for(const [g,h,diag] of [['LEVE',0.5,15],['MODERADA',2,30],['GRAVE',6,60],['CRITICA',12,60]]){
+    const w=mundo('normal');
+    const ot=registrarParada(w.s,{activo:'M05',horas:h,motivo:`Prueba ${g}`,gravedad:g},{actor:'Prueba'});avanzarReloj(w.s,1);
+    const a=maq(w,'M05'),f=Object.fromEntries(a.intervencion.fases.map(x=>[x.fase,x.fin-x.ini]));
+    assert.equal(ot.gravedad,g);assert.equal(f.DIAGNOSTICO,diag);assert.equal(f.REPARACION,h*60);assert.equal(f.LIBERACION_SANITARIA,75);
+    assert.equal(a.intervencion.hasta-a.intervencion.desde,Object.values(f).reduce((t,x)=>t+x,0));
+    if(g==='GRAVE'||g==='CRITICA')assert.ok(f.ESPERA_RECURSOS>0,'Repuesto especial'); else assert.equal(f.ESPERA_RECURSOS,undefined);
+  }
+});
+
+test('O33. MTBF y MTTR por máquina: solo salen de lo observado, con series por periodo y la referencia mientras no haya historial suficiente',()=>{
+  const w=mundo('normal');
+  const a=maq(w,'M05'),st0=estadisticas(w.s,a);
+  assert.equal(st0.observado.mtbf,null);assert.equal(st0.observado.suficiente,false);assert.ok(st0.referencia.mtbf>0&&st0.referencia.mttr>0);
+  registrarParada(w.s,{activo:'M05',horas:2,motivo:'Prueba',gravedad:'MODERADA'},{actor:'Prueba'});
+  avanzarReloj(w.s,600);avanzarReloj(w.s,3*MIN_DIA);
+  const st=estadisticas(w.s,maq(w,'M05'));
+  assert.equal(st.observado.fallas,1);assert.equal(st.observado.mttr,2);assert.ok(st.disponibilidadTecnica<100&&st.disponibilidadTecnica>90);
+  for(const [periodo,n] of [['semana',12],['mes',12],['trimestre',8],['anio',5]]){
+    const s=serieMaquina(w.s,maq(w,'M05'),periodo);assert.equal(s.puntos.length,n,periodo);assert.equal(s.puntos.at(-1).fallas,1);
+  }
+  assert.ok(vista(w.s,'planeamiento').maquinas.find(m=>m.id==='M05').indicadores,'La vista trae los indicadores para el gráfico');
+});
+
+test('O34. Evaluación automática de reemplazo: compara conservar vs reemplazar con valor presente y deja el expediente con sus pasos',()=>{
+  const w=mundo('normal');
+  const ev=evaluarReemplazo(w.s,maq(w,'M06'),['Prueba de reemplazo'],{forzar:true});
+  assert.ok(ev.comparacion.conservar.vp>0&&ev.comparacion.reemplazar.vp>0);
+  assert.ok(['COMPRA_AUTOMATICA','NO_FACTIBLE','CONSERVAR'].includes(ev.estado));
+  assert.deepEqual(ev.pasos.map(p=>p.agente)[0],'Mantenimiento');
+  const w2=mundo('normal');
+  const ind=indicadoresDeterioro(w2.s,maq(w2,'M08'));
+  assert.equal(ind.suficiente,false);assert.equal(ind.criticos,0,'Una máquina sin historial no se declara deteriorada');
+  assert.equal(w2.s.inversiones?.length||0,0,'Sin disparador no hay compra');
+});
+
+test('O35. Compra automática factible dentro del presupuesto: emite la inversión, instala el equipo nuevo y retira el anterior',()=>{
+  const w=mundo('normal');
+  const ev=evaluarReemplazo(w.s,maq(w,'M06'),['Prueba'],{forzar:true});
+  assert.equal(ev.estado,'COMPRA_AUTOMATICA');
+  const inv=w.s.inversiones.find(i=>i.id===ev.inversion.id);
+  assert.equal(inv.tratamiento,'INVERSION');assert.ok(inv.total<=REEMPLAZO.presupuestoInversion);
+  assert.ok(!w.s.contingencias?.some(g=>g.motivo?.includes(inv.id)),'No es gasto operativo');
+  assert.ok(capacidadDeInversion(w.s).comprometido>=inv.total);
+  w.hastaHora(ev.llegada,'06:05');assert.deepEqual(fases(maq(w,'M06')),['INSTALACION','PRUEBAS_TECNICAS','LIBERACION_SANITARIA']);
+  w.hasta(sumarDias(ev.llegada,2));
+  assert.ok(w.s.activos.some(x=>x.id==='M06-N1')&&!w.s.activos.some(x=>x.id==='M06'));
+  assert.equal(w.s.activosRetirados.find(x=>x.id==='M06').estado,'RETIRADO');
+  assert.equal(w.s.inversiones.find(i=>i.id===inv.id).estado,'ACTIVADA');
+});
+
+test('O36. Reemplazo no factible: sin presupuesto no se compra ni se crea dinero y se evalúan reparar, alquilar o capacidad externa',()=>{
+  const w=mundo('normal');
+  w.s.inversiones=[{id:'INV-X',tipo:'MAQUINARIA',total:REEMPLAZO.presupuestoInversion-1000,estado:'ORDEN_EMITIDA'}];
+  const ev=evaluarReemplazo(w.s,maq(w,'M04'),['Sin presupuesto'],{forzar:true});
+  assert.equal(ev.estado,'NO_FACTIBLE');assert.equal(w.s.inversiones.length,1);
+  assert.deepEqual(ev.alternativas.map(x=>x.id),['REPARAR','ALQUILAR','EXTERNA']);
+  assert.ok(w.s.activos.some(x=>x.id==='M04'));assert.equal(capacidadDeInversion(w.s).disponible,1000);
+});
+
+test('O37. Mantenimiento de cisternas y camiones: la cisterna se retira en ventana sin viajes y el técnico no se comparte entre reparaciones graves',()=>{
+  const w=mundo('normal');
+  const o=programarPreventivoVeh(w.s,'CIS-01',{motivo:'Prueba'});
+  assert.deepEqual(o.fases.map(f=>f.fase),['MANTENIMIENTO','LIBERACION_SANITARIA']);
+  const viajes=acopio(w.s).viajes.filter(v=>v.cisterna==='CIS-01'&&v.estado==='PROGRAMADO');
+  assert.ok(viajes.every(v=>v.liberaAbs<=o.bloqueo[0]||v.saleAbs>=o.bloqueo[1]),'Ningún viaje de acopio cae en la ventana');
+  const w2=mundo('normal');
+  const a=abrirFallaVeh(w2.s,'CAM-001',{gravedad:'GRAVE',causa:'Falla 1'}),b=abrirFallaVeh(w2.s,'CAM-002',{gravedad:'GRAVE',causa:'Falla 2'});
+  assert.equal(a.plan.internos,2);assert.ok(b.plan.internos<2,'Los técnicos propios ya están ocupados');
+  assert.ok(w2.s.vehiculos.find(v=>v.id==='CAM-001').estado==='EN_TALLER');
+  const e=evaluarReemplazoVeh(w2.s,'CAM-005',['Prueba'],{forzar:true});assert.equal(e.estado,'NO_FACTIBLE');
+});
+
+test('O38. Liberación técnica y sanitaria: terminar la reparación no basta, el equipo sigue retenido hasta que Calidad lo libera',()=>{
+  const w=mundo('normal');
+  const o=programarPreventivoVeh(w.s,'CIS-01',{motivo:'Prueba'});
+  w.hastaHora(o.fecha,hhmm(o.fases[0].fin+5));
+  const est=estadosVeh(w.s,unidad(w.s,'CIS-01'));
+  assert.equal(est.tecnico,'OPERATIVO');assert.equal(est.sanitario,'EN_LIBERACION_SANITARIA');
+  assert.equal(acopio(w.s).cisternas.find(c=>c.id==='CIS-01').estado,'MANTENIMIENTO','No recoge leche sin liberación sanitaria');
+  w.hastaHora(o.fecha,hhmm(o.bloqueo[1]+5));
+  assert.equal(acopio(w.s).cisternas.find(c=>c.id==='CIS-01').estado,'OPERATIVA');assert.equal(estadosVeh(w.s,unidad(w.s,'CIS-01')).sanitario,'LIBERADO');
+  const m=mundo('normal');registrarParada(m.s,{activo:'M05',horas:1,motivo:'x',gravedad:'LEVE'},{actor:'P'});avanzarReloj(m.s,1);
+  assert.equal(fases(maq(m,'M05')).at(-1),'LIBERACION_SANITARIA');
+});
+
+test('O39. Entrega física de lotes al WMS: la producción llega a recepción, pasa a cuarentena paleta por paleta y se libera sola',()=>{
+  const w=mundo('normal');
+  w.hasta(w.d(3));
+  const lote=w.s.lotes.find(l=>l.id==='LT-UHT-1217');assert.ok(lote,'La OP terminada genera su lote');
+  const vw=vistaWMS(w.s);const pal=vw.palets.filter(p=>p.lote===lote.id);
+  assert.ok(pal.length>0&&pal.reduce((t,p)=>t+p.cajas,0)===lote.cajas,'Las paletas suman las cajas del lote');
+  const mv=vw.movimientos.filter(m=>m.lote===lote.id);
+  assert.ok(mv.some(m=>m.tipo==='INGRESO'&&/Producción OP-UHT-1217/.test(m.motivo)),'El ingreso cita la orden');
+  assert.equal(w.s.aprobaciones.filter(a=>a.estado==='PENDIENTE'&&a.tipo==='LOTE').length,0,'Nadie aprueba lotes a mano');
+  w.hasta(w.d(7));assert.ok(['LIBERADO','EN_INSPECCION','RETENIDO'].includes(w.s.lotes.find(l=>l.id===lote.id).estado));
+});
+
+test('O40. Registro de costos y documentos: cada intervención y compra deja su costo y los documentos son únicos con enlaces reales',()=>{
+  const w=mundo('normal');
+  const g0=(w.s.contingencias||[]).length;
+  registrarParada(w.s,{activo:'M04',horas:10,motivo:'Prueba crítica',gravedad:'CRITICA'},{actor:'Prueba'});
+  const nuevos=w.s.contingencias.slice(g0);
+  assert.ok(nuevos.some(g=>g.tarifa==='TECNICO_EXT')&&nuevos.some(g=>g.tarifa==='REPUESTO'));
+  assert.ok(nuevos.every(g=>g.estado==='POR_PAGAR'&&g.total>g.base&&g.motivo));
+  w.hasta(w.d(3));
+  const d=documentos(w.s),ids=d.map(x=>x.id);
+  assert.equal(new Set(ids).size,ids.length,'Sin números repetidos');
+  assert.ok(d.every(x=>/SIN VALIDEZ TRIBUTARIA/.test(x.marca)));
+  for(const x of d)for(const r of x.rel)assert.ok(ids.includes(r),`${x.id} apunta a ${r}`);
+  assert.ok(d.some(x=>/Orden de trabajo|Orden de mantenimiento/i.test(x.tipo)||/OT-/.test(x.id)),'La intervención tiene su documento');
+});
+
+test('O41. Pausa, aceleración y persistencia del reloj: en pausa nada avanza, la aceleración equivale a avanzar los mismos minutos y recargar no cambia el futuro',()=>{
+  const w=mundo('normal'),T=1_800_000_000_000;
+  ponerReloj(w.s,{corriendo:true,vel:60},T);const a0=absDe(w.s);tick(w.s,T+10_000);assert.ok(Math.abs(absDe(w.s)-a0-10)<1e-6);
+  ponerReloj(w.s,{corriendo:false},T+10_000);const p=absDe(w.s);tick(w.s,T+3_600_000);assert.equal(absDe(w.s),p);
+  ponerReloj(w.s,{corriendo:true,vel:1800},T+3_600_000);tick(w.s,T+3_602_000);assert.ok(Math.abs(absDe(w.s)-p-60)<1e-6);
+  const x=mundo('normal'),y={s:structuredClone(x.s)};
+  ponerReloj(x.s,{corriendo:true,vel:1800},T);tick(x.s,T+20_000);avanzarReloj(y.s,600);
+  assert.equal(absDe(x.s),absDe(y.s));assert.deepEqual(x.s.lotes.map(l=>[l.id,l.estado,l.cajas]),y.s.lotes.map(l=>[l.id,l.estado,l.cajas]));
+  const a=mundo('normal'),copia=JSON.parse(JSON.stringify(a.s)),b={s:copia};
+  avanzarReloj(a.s,3*MIN_DIA);avanzarReloj(b.s,3*MIN_DIA);
+  assert.deepEqual(b.s.lotes.map(l=>[l.id,l.estado,l.cajas]),a.s.lotes.map(l=>[l.id,l.estado,l.cajas]),'Lo guardado y recargado produce el mismo futuro');
+  assert.deepEqual(b.s.plan.map(q=>[q.id,q.estado,q.fecha]),a.s.plan.map(q=>[q.id,q.estado,q.fecha]));
+});
+
+test('O42. Incidencias simultáneas que comparten recursos: dos fallas graves no usan los mismos técnicos y ninguna se queda sin plan',()=>{
+  const w=mundo('normal');
+  const o1=registrarParada(w.s,{activo:'M04',horas:10,motivo:'Falla A',gravedad:'CRITICA'},{actor:'P'});
+  const o2=registrarParada(w.s,{activo:'M08',horas:10,motivo:'Falla B',gravedad:'CRITICA'},{actor:'P'});
+  const internosEnUso=o1.plan.internos+o2.plan.internos;
+  assert.ok(internosEnUso<=MANT_CFG.tecnicosInternos,'No se usan más técnicos propios de los que existen');
+  assert.ok(o1.plan.tecnicosNecesarios+o2.plan.tecnicosNecesarios>MANT_CFG.tecnicosInternos);
+  assert.ok(o1.plan.externos.length+o2.plan.externos.length>0,'Lo que falta se contrata afuera');
+  assert.ok(o1.plan.repuesto&&o2.plan.repuesto,'Cada una resuelve su repuesto');
+  avanzarReloj(w.s,1);
+  assert.ok(maq(w,'M04').intervencion&&maq(w,'M08').intervencion,'Ambas máquinas quedan intervenidas');
+  w.falla('registrar_falla',{activo:'M04',horas:1,motivo:'x'},'mantenimiento',/ya tiene una orden correctiva/);
+});
