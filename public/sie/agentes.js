@@ -4,6 +4,7 @@ import {corto,lineas,rol,f,chipAgente,nombreAgente,casoActual,relevantes,entrada
 import {estadoViaje} from './mapa.js';
 import {tabDocumentos,tabHistorial} from './documentos.js';
 import {panelA5} from './tms.js';
+import {panelA2} from './planeamiento.js';
 
 const sec=(titulo,cuerpo)=>`<section><h2>${esc(titulo)}</h2>${cuerpo}</section>`;
 const cifras=lista=>`<dl class="cifras chicas">${lista.map(([t,val,nota,tono])=>`<div class="${tono||''}"><dt>${esc(t)}</dt><dd>${esc(val)}</dd>${nota?`<p>${esc(nota)}</p>`:''}</div>`).join('')}</dl>`;
@@ -64,33 +65,6 @@ export function panelA1(v,ui){
     ${sec('Solicitud de pedido al ERP',`${c?.solicitud?.controles?`<ul class="controles">${c.solicitud.controles.map(k=>`<li class="${k.ok?'bien':'mal'}">${icono(k.ok?'listo':'rechaza')}${esc(k.nombre)}</li>`).join('')}</ul>`:''}
       ${tabla([{t:'Intento'},{t:'Respuesta'},{t:'Causa'},{t:'Responsable'},{t:'Plazo'}],sol.map(r=>[`${esc(r.objeto)} #${r.intento}`,estado(r.codigo==='ACEPTADA'?'CUMPLIDO':'PARCIAL',r.texto),esc(r.causa),esc(r.responsable||'—'),r.plazo?fecha(r.plazo):'—']),{vacio:'Todavía no se envió ninguna solicitud.'})}`)}
     ${c?.reclamos?.length?sec('Atenciones personales',tabla([{t:'ID'},{t:'Motivo'},{t:'Responsable'},{t:'Estado'},{t:'Respuesta'}],c.reclamos.map(r=>[r.id,esc(r.detalle),esc(r.responsable),estado(r.estado==='ATENDIDO'?'CUMPLIDO':'PENDIENTE',r.estado==='ATENDIDO'?'Atendido':'Abierto'),esc(r.respuesta||'—')])),'Reclamos y anulaciones: los responde una persona, no el agente.'):''}`;
-}
-
-// ---------- A2 Planeamiento y producción ----------
-const verif=l=>`<ul class="verificaciones">${l.map(x=>`<li class="${x.ok?'ok':'no'}">${icono(x.ok?'listo':'rechaza')}<span><strong>${esc(x.nombre)}.</strong> ${esc(x.detalle)}</span></li>`).join('')}</ul>`;
-function capacidadOrden(v,p){
-  const k=p.capacidad,libre=Math.max(0,k.libre),exceso=Math.max(0,-k.libre);
-  return `<div class="orden"><h3>${esc(p.id)} <small>${esc(corto(v,p.producto))}, ${fecha(p.fecha)} ${dplus(v.d0,p.fecha)}</small> ${estado(p.estado)}</h3>
-    ${barra([{t:'Pedidos anteriores',v:Math.min(k.comprometido,k.efectiva),c:'s2'},{t:'Pedidos de esta simulación',v:k.reservado,c:'s3'},{t:'Libre',v:libre,c:'s1'},{t:'Perdido por parada o materiales',v:k.nominal-k.efectiva,c:'rayado'}],{total:k.nominal,titulo:`Capacidad de ${p.id}`})}
-    <p class="nota">${num(k.velocidad)} cajas/h × ${k.horas} h = ${num(k.nominal)}. Parada ${k.horasParada} h${k.limitante?` y falta de ${esc(k.limitante)}`:''}: capacidad efectiva <strong>${num(k.efectiva)}</strong>.${exceso?` <span class="mal-texto">Faltan ${num(exceso)} cajas para lo comprometido.</span>`:''}${p.producido!==undefined?` Producido: ${num(p.producido)} (lote ${esc(p.lote||'—')}).`:' Se produce sola el día programado.'}</p></div>`;
-}
-export function panelA2(v,ui){
-  const c=casoActual(v,ui.caso);
-  const fuente=p=>({STOCK:`lote ${p.ref}`,PRODUCCION:`producción ${p.ref}`,TRANSFERENCIA:'traslado de Arequipa'}[p.origen]);
-  return `${c?.cobertura?.length?sec(`Cobertura de ${c.id} para el ${fecha(c.fechaSolicitada)}`,tabla([{t:'Producto'},{t:'Pedido',n:1},{t:'Físico',n:1},{t:'Reservado antes',n:1},{t:'En inspección',n:1},{t:'Sin vida útil',n:1},{t:'Disponible',n:1},{t:'Faltante',n:1}],
-      c.cobertura.map(x=>[esc(corto(v,x.producto)),num(x.pedido),num(x.fisico),num(x.reservado),num(x.retenido),num(x.sinVida),`<strong>${num(x.disponible)}</strong>`,x.faltante?`<span class="mal-texto">${num(x.faltante)}</span>`:'0']),{}),'Foto tomada al cotizar: es la base de las alternativas.'):''}
-    ${sec('Disponible para prometer hoy',v.disponibilidad.map(d=>`<div class="stock-fila"><h3>${esc(corto(v,d.producto))} <small>${num(d.fisico)} cajas físicas</small></h3>
-      ${barra([{t:'Disponible',v:d.disponible,c:'s1'},{t:'Reservado',v:d.reservado,c:'s2'},{t:'En inspección o retenido',v:d.retenido,c:'s3'},{t:'Sin vida útil',v:d.sinVida,c:'s4'}],{total:d.fisico,titulo:`Stock de ${corto(v,d.producto)}`})}</div>`).join(''),'Físico − reservado − en inspección − sin vida útil. Solo Huachipa y la cámara fría; Arequipa requiere traslado.')}
-    ${c?.opciones?.length?sec(`Alternativas para ${c.id}`,`<div class="alternativas">${c.opciones.map(o=>`<article class="${c.aceptacion?.opcion===o.id?'elegida':''}">
-        <h3>${o.id}) ${esc(o.titulo)}</h3>${c.aceptacion?.opcion===o.id?estado('ACEPTADA','Elegida por el cliente'):estado(o.aprobada?'VIGENTE':'POR_APROBAR',o.aprobada?'Validada por Planeamiento':'Sin validar')}
-        <ul>${o.entregas.map(e=>`<li><strong>${f(v,e.fecha)}</strong>: ${esc(lineas(v,e.lineas))}<br><small>${e.lineas.flatMap(l=>l.piezas.map(p=>`${p.cajas} de ${fuente(p)}`)).map(esc).join(', ')}</small></li>`).join('')}</ul>
-        <p class="nota">${esc(o.sustento)}</p>${o.verificaciones?.length?`<details class="verif"><summary>Qué se verificó (${o.verificaciones.filter(x=>x.ok).length} de ${o.verificaciones.length})</summary>${verif(o.verificaciones)}</details>`:''}</article>`).join('')}</div>`,'Antes de ofrecerse, cada alternativa se verifica contra stock, capacidad, materiales y liberación de Calidad. Si no cumple, no se ofrece.'):''}
-    ${c?.promesas?.length?sec('Promesas registradas',tabla([{t:'Versión'},{t:'Tipo'},{t:'Entregas'},{t:'Motivo'},{t:'Cumplimiento'}],c.promesas.map((p,i)=>{
-        const m=i===0?c.cumplimiento?.original:i===c.promesas.length-1?c.cumplimiento?.vigente:null;
-        return [`v${p.version}`,esc(p.tipo.toLowerCase()),p.partes.map(x=>`${num(x.cajas)} el ${fecha(x.fecha)}`).join('<br>'),esc(p.motivo),m?estado(m.estado):'—'];}))):''}
-    ${c?.cambios?.length?sec('Cambios de fecha',tabla([{t:'Cambio'},{t:'Entrega'},{t:'De'},{t:'A'},{t:'Causa'},{t:'Estado'}],c.cambios.map(x=>[x.id,x.entrega,fecha(x.fechaActual),fecha(x.fechaNueva),esc(x.causa),estado(x.estado)])),'Planeamiento propone la fecha ya verificada; el cambio solo se aplica si el cliente lo acepta.'):''}
-    ${c&&c.pedido&&c.estado==='ABIERTO'?sec('El cliente pide otra fecha',`<form data-forma="solicitar_cambio" class="en-linea"><label>Entrega<select name="entrega">${c.entregas.filter(e=>['PENDIENTE','PREPARADA','GUIA'].includes(e.estado)).map(e=>`<option value="${e.n}">${e.n}</option>`).join('')}</select></label><label>Nueva fecha<input type="date" name="fecha" required></label><button class="boton suave">Solicitar cambio</button></form>`):''}
-    ${sec('Producción programada',v.plan.map(p=>`${capacidadOrden(v,p)}${p.estado==='PROGRAMADO'?`<details class="materiales"><summary>Materiales para ${num(p.capacidad.efectiva)} cajas</summary>${tabla([{t:'Material'},{t:'Requerido',n:1},{t:'En stock',n:1},{t:'Situación'}],p.materiales.map(m=>[esc(m.nombre),num(m.requerido),num(m.stock),m.falta?estado('INCUMPLIDO',`Faltan ${num(m.falta)}`):estado('CUMPLIDO','Alcanza')]))}</details>`:''}`).join(''),'Las órdenes dentro de 2 días son firmes y se producen solas al llegar su fecha, con lo máximo que permiten máquinas y materiales.')}`;
 }
 
 // ---------- A3 Abastecimiento ----------

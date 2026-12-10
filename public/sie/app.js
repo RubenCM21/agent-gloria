@@ -348,6 +348,7 @@ const FORMAS={
   recotizar:['recotizar','ejecutivo',f=>({descuento:Number(f.descuento)})],
   cambiar_pago:['cambiar_pago','ejecutivo',f=>({pago:f.pago})],
   solicitar_cambio:['solicitar_cambio','ejecutivo',f=>({entrega:Number(f.entrega),fecha:f.fecha})],
+  ampliar_horario:['ampliar_horario','planeamiento',f=>({orden:f.orden,horas:Number(f.horas)})],
   registrar_falla:['registrar_falla','mantenimiento',f=>({activo:f.activo,fecha:f.fecha,horas:Number(f.horas),motivo:f.motivo})],
   proponer_compra:['proponer_compra','compras',f=>({material:f.material,cantidad:Number(f.cantidad)})],
   conteo:['conteo','almacen',f=>({lote:f.lote,contado:f.contado===''?undefined:Number(f.contado)})],
@@ -443,6 +444,9 @@ document.addEventListener('click',async e=>{
     S.ui.genealogia=r.resultado;pintarContenido();el.main.querySelector('.rastreo')?.scrollIntoView({behavior:'smooth',block:'start'});return;
   }
   if(d.tarea)return hojaTarea(S.v.tareas.find(t=>t.id===d.tarea));
+  if(d.a2Det!==undefined){S.ui.a2det=S.ui.a2det===d.a2Det?null:d.a2Det;return pintarContenido();}
+  if(d.a2Planificar!==undefined)return accionar('planificar',{},quien('planeamiento'));
+  if(d.a2Habitual!==undefined)return accionar('aps_habitual',{activo:d.a2Habitual==='true'},quien('planeamiento'));
   if(d.cerrarOt)return accionar('cerrar_ot',{ot:d.cerrarOt},quien('mantenimiento'));
   if(d.falla){
     const forma=el.main.querySelector('#forma-falla');
