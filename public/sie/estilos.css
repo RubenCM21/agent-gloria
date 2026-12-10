@@ -1216,3 +1216,29 @@ span.chip{cursor:default}
 .alertas-fin li{border-left:4px solid var(--aviso);background:var(--aviso-f);padding:8px 12px;margin:6px 0;border-radius:0 8px 8px 0}
 .alertas-fin li.n-alta{border-left-color:var(--mal);background:var(--mal-f)}
 .alertas-fin li.n-baja{border-left-color:var(--borde-2);background:var(--leche)}
+
+/* ---------- Finanzas completa ---------- */
+.pestanas.gerencia{margin-top:-10px;background:var(--azul-suave,#eef3fb);border-radius:8px 8px 0 0;padding-left:6px}
+.grupo-pestanas{align-self:center;font:650 12px/1 inherit;color:var(--gris);padding:0 10px 0 6px;white-space:nowrap}
+.sub-pestanas{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.sub-pestanas button{appearance:none;border:1px solid var(--borde-2);background:var(--nata);border-radius:999px;padding:6px 13px;font:600 13px/1 inherit;color:var(--gris);cursor:pointer}
+.sub-pestanas button.act{background:var(--tinta);border-color:var(--tinta);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.chips .boton.act{background:var(--tinta);color:#fff;border-color:var(--tinta)}
+.detalle-fin{border:1px solid var(--borde-2);border-left:4px solid var(--s1);border-radius:8px;background:var(--nata);padding:12px 14px;margin:12px 0}
+.detalle-fin h3{margin:0 0 8px;font-size:16px}.detalle-fin h4{margin:12px 0 6px;font-size:14px}
+.cuentas-fin{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:0 0 12px}
+.cuenta-fin{border:1px solid var(--borde-2);border-radius:10px;background:var(--nata);padding:12px 14px}
+.cuenta-fin h3{margin:0;font-size:14px;color:var(--gris)}.cuenta-fin .grande{margin:4px 0 2px;font:700 24px/1.1 inherit;font-variant-numeric:tabular-nums}
+.cuenta-fin dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:8px 0 0}.cuenta-fin dt{font-size:11px;color:var(--gris)}.cuenta-fin dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums;font-size:13px}
+.cascada{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+.cascada li{display:grid;grid-template-columns:minmax(160px,34%) 1fr 130px;align-items:center;gap:10px;font-size:13px}
+.cascada i{display:block;height:14px;border-radius:2px 6px 6px 2px;background:var(--s3)}.cascada li.resta i{background:var(--s2)}.cascada li.total i{background:var(--s1)}
+.cascada strong{text-align:right;font-variant-numeric:tabular-nums}.cascada li.total span{font-weight:700}
+.grafico-linea{margin:10px 0 16px}.grafico-linea figcaption{font:650 13px/1.3 inherit;margin-bottom:4px}.grafico-linea svg{width:100%;height:auto;max-width:720px;display:block}
+.g-reja{stroke:var(--borde);stroke-width:1}.g-eje{font-size:10.5px;fill:var(--gris)}.g-valor{font-size:11px;font-weight:650;fill:var(--tinta)}
+.indicadores{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:0 0 10px}
+.indicador{appearance:none;text-align:left;border:1px solid var(--borde-2);background:var(--nata);border-radius:8px;padding:9px 11px;cursor:pointer;display:grid;gap:3px}
+.indicador span{font-size:12px;color:var(--gris)}.indicador strong{font:700 17px/1.2 inherit;font-variant-numeric:tabular-nums}
+.indicador.act,.indicador:hover{border-color:var(--s1);background:var(--azul-suave,#eef3fb)}
+.lista-simple li{margin:3px 0}

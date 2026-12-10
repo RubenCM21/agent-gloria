@@ -430,7 +430,7 @@ document.addEventListener('click',async e=>{
   }
   if(d.ejemplo!==undefined)return consultar(d.ejemplo);
   if(d.tab){const [k,val]=d.tab.split(':');S.ui.tab={...(S.ui.tab||{}),[k]:val};if(d.a5Ver)S.ui.a5viaje=d.a5Ver;if(/^ag\w+$/.test(k)&&location.hash!==`#/agente/${k.slice(2)}`){location.hash=`#/agente/${k.slice(2)}`;return;}return pintarContenido();}
-  if(d.ui!==undefined){const [k,...r]=d.ui.split(':'),val=r.join(':');S.ui[k]=S.ui[k]===val?'':val;return pintarContenido();}
+  if(d.ui!==undefined){const [k,...r]=d.ui.split(':'),val=r.join(':');S.ui[k]=S.ui[k]===val&&!d.fijo?'':val;return pintarContenido();}
   if(d.etapa!==undefined){S.ui.etapa=S.ui.etapa===d.etapa?'':d.etapa;return pintarContenido();}
   if(d.verCaso){S.ui.caso=d.verCaso;location.hash='#/';return pintarContenido();}
   if(d.puntos!==undefined)return hojaPuntos();

@@ -63,7 +63,7 @@ with sync_playwright() as p:
     ok(pg.locator('.recorrido, ol.recorrido, section h2').count() > 0, 'operación y sistemas sigue disponible')
 
     pg.goto(BASE + '/#/agente/A6'); pg.wait_for_timeout(1500)
-    for k in ['resumen', 'cobranza', 'pagos', 'tesoreria', 'contabilidad', 'rentabilidad', 'proyeccion', 'docs']:
+    for k in ['resumen', 'cobros', 'pagos', 'tesoreria', 'costos', 'contabilidad', 'docs', 'panel', 'estados', 'rentab', 'presup', 'inversion', 'decisiones']:
         pg.locator(f'[data-tab="agA6:{k}"]').click(); pg.wait_for_timeout(500)
         ok(pg.locator('.contenido section, main section, main table, main dl').count() > 0, f'finanzas: pestaña {k} se pinta')
         pg.screenshot(path=f'/tmp/shots/of_fin_{k}.png', full_page=True)
