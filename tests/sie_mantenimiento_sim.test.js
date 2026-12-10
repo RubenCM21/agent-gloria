@@ -7,6 +7,8 @@ import {estadoCorrida,menuSimular} from '../lib/sie/simulador.js';
 import {mant,provocarAnomalia,evaluacionSemanal,indicadoresDeterioro,historiaDe,bloquearPorSeguridad} from '../lib/sie/mantenimiento.js';
 import {activoDe,sumarDias} from '../lib/sie/base.js';
 import {absDe,MIN_DIA} from '../lib/sie/reloj.js';
+import {acopio} from '../lib/sie/acopio.js';
+import {unidad,otAbierta} from '../lib/sie/mantenimiento_veh.js';
 import {SEVERIDADES} from '../lib/sie/planta_cfg.js';
 
 const sim=(w,tipo,semilla=7)=>w.hacer('simular',{agente:'PM',tipo,semilla},'sistema').resultado;
@@ -157,4 +159,53 @@ test('S10. No se duplican incidencias: una máquina con falla abierta no recibe 
   assert.equal(new Set(abiertas.map(o=>o.activo)).size,abiertas.length,'Una orden por máquina');
   assert.match(menuSimular(w.s).PM.find(x=>x.id==='falla').falta,/ya tienen una falla/);
   w.falla('simular',{agente:'PM',tipo:'falla_grave'},'sistema',/No se puede simular/);
+});
+
+// ---------- Vehículos: se provocan desde TMS y Abastecimiento ----------
+const simA=(w,agente,tipo,semilla=7)=>w.hacer('simular',{agente,tipo,semilla},'sistema').resultado;
+
+test('S11. Avería de camión simulada desde TMS: orden con diagnóstico y pruebas, vehículo al taller, y se resuelve sola',()=>{
+  const w=mundo('normal'),r=simA(w,'A5','veh_averia',9),c=w.s.sim.corridas.at(-1);
+  assert.equal(r.aplicado,true);assert.equal(c.ref.tipo,'otv');
+  const ot=mant(w.s).vot.find(o=>o.id===c.ref.id);
+  assert.equal(ot.tipo,'CORRECTIVA');assert.ok(ot.fases[0].fase==='DIAGNOSTICO'&&ot.fases.some(f=>f.fase==='PRUEBAS_TECNICAS'));
+  assert.equal(estadoCorrida(w.s,c),'ABIERTO');
+  w.minutos(5);
+  assert.equal(w.s.vehiculos.find(v=>v.id===ot.unidad).estado,'EN_TALLER');
+  w.hasta(sumarDias(w.s.hoy,4));
+  assert.equal(estadoCorrida(w.s,c),'RESUELTO');
+  assert.notEqual(w.s.vehiculos.find(v=>v.id===ot.unidad).estado,'EN_TALLER');
+});
+
+test('S12. Falla frigorífica: solo en camiones con frío, el componente es el sistema frigorífico y exige liberación sanitaria',()=>{
+  const w=mundo('normal'),r=simA(w,'A5','veh_frio',4),c=w.s.sim.corridas.at(-1);
+  assert.equal(r.aplicado,true);
+  const ot=mant(w.s).vot.find(o=>o.id===c.ref.id),u=w.s.vehiculos.find(v=>v.id===ot.unidad);
+  assert.equal(ot.componente,'Sistema frigorífico');
+  assert.ok(ot.fases.some(f=>f.fase==='LIBERACION_SANITARIA'),'Un camión frío vuelve con liberación sanitaria');
+  assert.ok(u&&unidad(w.s,ot.unidad).frio,'La unidad tiene sistema frigorífico');
+});
+
+test('S13. Cisterna indisponible y recolector averiado se provocan desde Abastecimiento y el sistema reorganiza la recolección',()=>{
+  const w=mundo('normal');
+  const r=simA(w,'A3','cis_indisponible',2),c=w.s.sim.corridas.at(-1);
+  assert.equal(r.aplicado,true);assert.match(c.titulo,/Cisterna indisponible/);
+  w.minutos(5);
+  const ot=mant(w.s).vot.find(o=>o.id===c.ref.id);
+  assert.ok(['AVERIADA','MANTENIMIENTO'].includes(acopio(w.s).cisternas.find(x=>x.id===ot.unidad).estado));
+  const r2=simA(w,'A3','rec_averia',2),c2=w.s.sim.corridas.at(-1);
+  assert.equal(r2.aplicado,true);assert.match(c2.titulo,/recolector/i);
+  w.hasta(sumarDias(w.s.hoy,4));
+  assert.equal(estadoCorrida(w.s,c),'RESUELTO');assert.equal(estadoCorrida(w.s,c2),'RESUELTO');
+});
+
+test('S14. Condición de un componente del vehículo: la advertencia adelanta el preventivo y la crítica retira la unidad',()=>{
+  const w=mundo('normal');
+  simA(w,'A5','veh_cond_adv',3);const c1=w.s.sim.corridas.at(-1);
+  assert.equal(c1.ref.tipo,'condicion_veh');assert.ok(!mant(w.s).vot.some(o=>o.tipo==='CORRECTIVA'));
+  const u1=c1.ref.id;
+  assert.ok(mant(w.s).veh.tecnicas.some(x=>x.unidad===u1&&x.disparador==='CONDICION'),'Evaluación técnica registrada');
+  assert.ok(otAbierta(w.s,u1,'PREVENTIVA')||mant(w.s).veh.tecnicas.at(-1).resultado,'Preventivo adelantado o vigilancia explícita');
+  const w2=mundo('normal');simA(w2,'A5','veh_cond_crit',3);const c2=w2.s.sim.corridas.at(-1);
+  assert.equal(c2.ref.tipo,'otv');assert.equal(mant(w2.s).vot.find(o=>o.id===c2.ref.id).tipo,'CORRECTIVA');
 });
