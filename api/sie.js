@@ -6,7 +6,7 @@ import {ejecutar} from '../lib/sie/motor.js';
 import {activarActividad} from '../lib/sie/actividad.js';
 import {traza} from '../lib/sie/torre.js';
 import {responder} from '../lib/sie/asistente.js';
-import {ROLES} from '../lib/sie/base.js';
+import {ROLES,hoyLima} from '../lib/sie/base.js';
 import {conSesion} from '../lib/sie/persistencia.js';
 import {vista} from '../lib/sie/vista.js';
 import {interpretarTurno,atender} from '../lib/sie/conversacion.js';
@@ -66,7 +66,7 @@ export default async function handler(req,res){
       const escenario=ESCENARIOS[params.escenario]?params.escenario:'libre';
       const salida=await conSesion(sesion,previo=>{
         // Reinicio explícito: conserva los parámetros de la actividad automática (semilla y configuración) salvo que se indiquen otros.
-        const s=nuevaSesion(escenario,{auto:true,semilla:params.semilla??previo?.actividad?.semilla,config:previo?.actividad?.config});return {estado:s,salida:vista(s,rol)};});
+        const s=nuevaSesion(escenario,{auto:true,hoy:hoyLima(),semilla:params.semilla??previo?.actividad?.semilla});return {estado:s,salida:vista(s,rol)};});
       return respuesta(res,200,{ok:true,vista:salida});
     }
     if(accion==='chat'){

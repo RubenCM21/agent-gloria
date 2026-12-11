@@ -5,7 +5,7 @@ import {esc,soles,num,fecha,estado,tabla,sucesos} from './ui.js';
 import {relevantes} from './comun.js';
 import {tabDocumentos} from './documentos.js';
 
-const TABS=[['general','Estado general'],['flujo','Flujo empresarial'],['procesos','Procesos activos'],['incidencias','Incidencias y soluciones'],['decisiones','Decisiones'],['historial','Historial y documentos'],['asistente','Asistente'],['operacion','Operación y sistemas']];
+const TABS=[['general','Estado general'],['flujo','Flujo empresarial'],['procesos','Procesos activos'],['incidencias','Incidencias y soluciones'],['decisiones','Decisiones'],['historial','Historial y documentos'],['asistente','Asistente'],['operacion','Un pedido y sistemas']];
 const nav=ui=>{const act=(ui.tab||{}).agA0||'general';
   return {act,html:`<nav class="pestanas" role="tablist" aria-label="Orquestador">${TABS.map(([k,t])=>`<button role="tab" data-tab="agA0:${k}" aria-selected="${k===act}">${esc(t)}</button>`).join('')}</nav>`};};
 const sec=(titulo,cuerpo,nota='')=>`<section><h2>${esc(titulo)}</h2>${nota?`<p class="nota-panel">${esc(nota)}</p>`:''}${cuerpo}</section>`;
@@ -14,25 +14,29 @@ const ver=(tipo,id,txt='Ver trazabilidad')=>`<button class="boton suave chico" d
 const ETIQ={DETECTADO:'Detectado',EN_EVALUACION:'En evaluación',SOLUCION_SELECCIONADA:'Solución seleccionada',RECURSOS_COMPROMETIDOS:'Recursos comprometidos',EN_EJECUCION:'En ejecución',RESUELTO:'Resuelto',SIN_SOLUCION_FACTIBLE:'Sin solución factible',CERRADO:'Cerrado'};
 
 // ---------- 1. Estado general ----------
+// Primero lo principal del Orquestador: cómo van los pedidos, qué está en riesgo, qué incidencias hay y qué decisiones esperan a una persona.
+// Lo técnico de la simulación (semilla, próximos acontecimientos) queda plegado al final.
+const PASOS=[['cotizando','Cotizando','solicitud, cotización, promesa y crédito'],['preparando','Preparando','pedido confirmado, producción y alistado'],['entregando','Entregando','despacho y entrega al cliente'],['cobrando','Por cobrar','factura, cobro y cuadre con el banco'],['cerrados','Cerrados','entregado, cobrado y conciliado']];
 function general(v){
-  const g=v.torre.general,a=g.actividad,r=g.reloj;
+  const g=v.torre.general,a=g.actividad,E=g.embudo,abiertos=E.cotizando+E.preparando+E.entregando+E.cobrando;
   const proximos=(a.proximos||[]).slice(0,6);
   const NOMBRE={SIM_SOLICITUD:'Solicitud de un cliente',SIM_RESPUESTA:'Respuesta a una cotización',SIM_COBRO:'Cobro de una factura',SIM_ABONO:'Abono previo del cliente'};
-  return `${cifras([['Agentes activos',`${g.agentesActivos} de ${g.agentesTotal}`,'con actividad en las últimas 24 h simuladas'],['Procesos en ejecución',g.enEjecucion,`${g.cotizando} cotizando · ${g.completados} completados`],
-      ['Pedidos en riesgo',g.enRiesgo.length,g.enRiesgo.length?'ver abajo':'ninguno',g.enRiesgo.length?'mal':'bien'],['Incidencias activas',g.incidenciasActivas,g.incidenciasActivas?'ver Incidencias':'ninguna',g.incidenciasActivas?'mal':'bien'],
-      ['Caja',soles(g.caja),g.restricciones.length?`${g.restricciones.length} restricción(es)`:'sin restricciones',g.restricciones.length?'aviso':'bien'],
-      ['Reloj global',`${fecha(r.fecha)} ${r.hora}`,r.corriendo?`en marcha a ${r.vel}×`:'en pausa',r.corriendo?'bien':'aviso']])}
-    ${sec('La empresa funciona sola',`<div class="auto-caja ${a.activa?'activa':''}">
-      <p>${a.activa===undefined||a.activa===false&&!a.semilla?'La actividad automática no está activada.':a.activa?'<strong>Actividad automática encendida.</strong> Los clientes piden, responden y pagan solos; tú solo intervienes para descargar, simular problemas o confirmar alguna decisión.':'<strong>Actividad automática en pausa.</strong> No entran solicitudes nuevas; lo ya programado se conserva.'}</p>
-      ${a.semilla!==undefined?`<dl class="cifras chicas"><div><dt>Solicitudes</dt><dd>${a.contadores.solicitudes}</dd><p>desde el ${fecha(a.desde)}</p></div><div><dt>Aceptadas / modificadas / rechazadas</dt><dd>${a.contadores.aceptadas} / ${a.contadores.modificadas} / ${a.contadores.rechazadas}</dd></div>
-        <div><dt>Pedidos creados</dt><dd>${a.contadores.pedidos}</dd></div><div><dt>Cobros aplicados</dt><dd>${a.contadores.cobros}</dd><p>${a.pendientes} acontecimientos programados</p></div></dl>`:''}
-      <div class="en-linea"><button class="boton ${a.activa?'suave':''}" data-actividad="${a.semilla===undefined?'activar':a.activa?'pausar':'reanudar'}">${a.semilla===undefined?'Activar actividad automática':a.activa?'Pausar actividad':'Reanudar actividad'}</button>
-        ${a.semilla!==undefined?`<small>Semilla ${a.semilla}: con la misma semilla y el mismo estado se repiten los mismos acontecimientos. Demanda de referencia: ${a.demanda} solicitudes por día hábil.</small>`:''}</div>
-      ${a.fallosInesperados?`<p class="nota mal">Hay ${a.fallosInesperados} fallo(s) inesperado(s) en la actividad automática; la empresa siguió funcionando.</p>`:''}</div>`,
-      'Solo variabilidad normal: cantidades, horarios, aceptación de cotizaciones y pagos. Las averías, bloqueos o morosidad extraordinaria ocurren únicamente con «Simular».')}
-    ${proximos.length?sec('Próximos acontecimientos automáticos',tabla([{t:'Cuándo'},{t:'Qué'},{t:'Detalle'}],proximos.map(p=>[`${fecha(p.fecha)} ${esc(p.hora)}`,esc(NOMBRE[p.tipo]||p.tipo),esc(p.cliente||p.caso||p.factura||'')]))):''}
-    ${g.enRiesgo.length?sec('Pedidos en riesgo',tabla([{t:'Caso'},{t:'Motivo'},{t:''}],g.enRiesgo.map(x=>[esc(x.caso),esc(x.motivo),ver('pedido',x.caso)]))):''}
-    ${g.restricciones.length?sec('Restricciones financieras',`<ul class="lista-simple">${g.restricciones.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`):''}`;
+  const texto=a.semilla===undefined?'No activada':a.activa?'Encendida':'En pausa';
+  return `${cifras([['Pedidos abiertos',abiertos,`${g.completados} ya cerrados`],['Pedidos en riesgo',g.enRiesgo.length,g.enRiesgo.length?'ver abajo':'ninguno',g.enRiesgo.length?'mal':'bien'],
+      ['Incidencias activas',g.incidenciasActivas,g.incidenciasActivas?'ver Incidencias y soluciones':'ninguna',g.incidenciasActivas?'mal':'bien'],['Esperan a una persona',g.totalPendientes,g.totalPendientes?'decisiones pendientes':'nada pendiente',g.totalPendientes?'aviso':'bien'],
+      ['Agentes activos',`${g.agentesActivos} de ${g.agentesTotal}`,'con trabajo en las últimas 24 h']])}
+    ${sec('Cómo van los pedidos',`<ol class="embudo">${PASOS.map(([k,t,d])=>`<li><button type="button" data-tab="agA0:procesos"><span class="n">${E[k]}</span><strong>${esc(t)}</strong><small>${esc(d)}</small></button></li>`).join('')}</ol>`,'Cada pedido se cuenta una vez, en el paso en que está hoy.')}
+    ${g.enRiesgo.length?sec('Pedidos en riesgo',tabla([{t:'Pedido'},{t:'Motivo'},{t:''}],g.enRiesgo.map(x=>[esc(x.caso),esc(x.motivo),ver('pedido',x.caso)]))):''}
+    ${g.decisionesPendientes.length?sec('Esperan una decisión',tabla([{t:'Qué'},{t:'Decide'},{t:'Pedido'},{t:''}],g.decisionesPendientes.map(d=>[esc(d.titulo),esc(d.rol),d.caso?esc(d.caso):'—',`<button class="boton chico" data-decidir="${esc(d.id)}">Decidir</button>`])),g.totalPendientes>g.decisionesPendientes.length?`Se muestran ${g.decisionesPendientes.length} de ${g.totalPendientes}.`:''):''}
+    ${sec('Estado de cada agente',tabla([{t:'Agente'},{t:'Traspasos en 24 h',n:1},{t:'Esperando decisión',n:1}],g.agentes.map(x=>[esc(x.nombre),num(x.eventos),x.pendientes?`<strong>${x.pendientes}</strong>`:'0'])))}
+    ${sec('Actividad automática de clientes',`<div class="auto-caja ${a.activa?'activa':''}">
+      <p><strong>${texto}.</strong> ${a.semilla===undefined?'Al activarla, los clientes piden, responden y pagan solos cada día; tú solo descargas, simulas problemas o confirmas excepciones.':a.activa?`${a.contadores.solicitudes} solicitudes, ${a.contadores.pedidos} pedidos creados y ${a.contadores.cobros} cobros desde el ${fecha(a.desde)}.`:'No entran solicitudes nuevas; lo ya programado se conserva.'}</p>
+      <div class="en-linea"><button class="boton ${a.activa?'suave':''}" data-actividad="${a.semilla===undefined?'activar':a.activa?'pausar':'reanudar'}">${a.semilla===undefined?'Activar actividad automática':a.activa?'Pausar actividad':'Reanudar actividad'}</button></div>
+      ${a.fallosInesperados?`<p class="nota mal">Hay ${a.fallosInesperados} fallo(s) inesperado(s) en la actividad automática; la empresa siguió funcionando.</p>`:''}
+      ${a.semilla!==undefined?`<details class="asiento"><summary>Detalles de la simulación</summary>
+        <p class="nota">Solo variabilidad normal: cantidades, horarios, aceptación de cotizaciones y pagos. Las averías, bloqueos o morosidad extraordinaria ocurren únicamente con «Simular». Los pedidos de La Alameda no se generan solos: con esa empresa se hacen las pruebas reales.</p>
+        <p class="nota">Aceptadas ${a.contadores.aceptadas} · modificadas ${a.contadores.modificadas} · rechazadas ${a.contadores.rechazadas}. Demanda de referencia: ${a.demanda} solicitudes por día hábil. Semilla ${a.semilla}: con la misma semilla y el mismo estado se repiten los mismos acontecimientos.</p>
+        ${proximos.length?tabla([{t:'Cuándo'},{t:'Qué'},{t:'Detalle'}],proximos.map(p=>[`${fecha(p.fecha)} ${esc(p.hora)}`,esc(NOMBRE[p.tipo]||p.tipo),esc(p.cliente||p.caso||p.factura||'')])):''}</details>`:''}</div>`)}`;
 }
 
 // ---------- 2. Flujo empresarial ----------

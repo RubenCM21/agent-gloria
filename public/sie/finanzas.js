@@ -4,7 +4,8 @@
 import {esc,soles,num,fecha,estado,tabla,barra,medidor} from './ui.js';
 import {tabDocumentos,tabHistorial} from './documentos.js';
 
-const OPERATIVAS=[['resumen','Resumen'],['cobros','Cobros y clientes'],['pagos','Pagos y proveedores'],['tesoreria','Tesorería'],['costos','Costos e inventarios'],['contabilidad','Contabilidad y activos'],['docs','Historial y documentos']];
+const PRINCIPALES=[['resumen','Resumen'],['pedidos','Pago y entrega'],['cobros','Por cobrar'],['pagos','Por pagar'],['fijos','Gastos fijos'],['imprevistos','Imprevistos'],['presupuesto','Presupuesto']];
+const DETALLE=[['tesoreria','Tesorería'],['costos','Costos e inventarios'],['contabilidad','Contabilidad y activos'],['docs','Historial y documentos']];
 const GERENCIALES=[['panel','Panel gerencial'],['estados','Estados financieros'],['rentab','Rentabilidad y costos'],['presup','Presupuesto y proyecciones'],['inversion','Inversiones y escenarios'],['decisiones','Decisiones y desempeño']];
 const sec=(t,c,nota='')=>`<section><h2>${esc(t)}</h2>${nota?`<p class="nota-panel">${esc(nota)}</p>`:''}${c}</section>`;
 const cifras=l=>`<dl class="cifras chicas">${l.map(([t,val,nota,tono])=>`<div class="${tono||''}"><dt>${esc(t)}</dt><dd>${esc(val)}</dd>${nota?`<p>${esc(nota)}</p>`:''}</div>`).join('')}</dl>`;
@@ -54,17 +55,80 @@ const simular=(lista)=>`<div class="en-linea">${lista.map(([t,k])=>`<button clas
 // DÍA A DÍA
 // =====================================================================
 function resumen(v,B){
-  const C=v.fin.completa,R=C.resumen,r=v.fin.resumen;
-  const esperando=C.cxc.clientes.flatMap(c=>c.pendientes.map(p=>({...p,cliente:c.nombre})));
-  return `${cifras([['Dinero disponible',soles(R.caja),R.cuentas?`en ${Object.keys(R.cuentas).length} cuentas propias`:'cuenta bancaria única','bien'],
-      ['Nos deben (por cobrar)',soles(R.porCobrar),R.vencido>0?`${soles(R.vencido)} ya vencido`:'nada vencido',R.vencido>0?'aviso':'bien'],
-      ['Debemos (por pagar)',soles(R.porPagar),R.vence7>0?`${soles(R.vence7)} vence en 7 días`:'nada vence esta semana'],
-      ['Anticipos por depositar',soles(R.anticiposPorDepositar),'pedidos que esperan el depósito del cliente',R.anticiposPorDepositar>0?'aviso':'']])}
-    ${esperando.length?sec('Pedidos detenidos esperando el abono inicial',tabla([{t:'Cliente'},{t:'Pedido'},{t:'Abono pedido',n:1},{t:'Desde'}],esperando.map(p=>[esc(p.cliente),esc(p.caso),soles(p.monto),fecha(p.desde)])),'El pedido solo continúa cuando Finanzas confirma el abono. Si el cliente no paga, puede cambiar a pago sin crédito y pagar todo en la entrega.'):''}
-    ${B.controles}
-    ${sec('Qué requiere atención',r.alertas.length?`<ul class="alertas-fin">${r.alertas.map(a=>`<li class="n-${esc(a.nivel)}">${esc(a.texto)}</li>`).join('')}</ul>`:nada('Todo en orden: sin alertas financieras.'))}
-    ${sec('Lo que Finanzas resolvió sola',tabla([{t:'Cuándo'},{t:'Qué hizo'},{t:'Resultado'}],C.ger.decisiones.slice(0,8).map(d=>[`${fecha(d.fecha)} ${esc(hora(d.hora))}`,`<strong>${esc(d.tipo)}</strong><br><small>${esc(d.detalle)}</small>`,esc(d.resultado)])),'Cobros y pagos que coinciden con sus documentos se aplican solos; la persona solo interviene en excepciones.')}
-    ${C.activa?'':'<p class="nota aviso">Activa la actividad automática en Orquestación para ver las cuatro cuentas de tesorería, la planilla, los servicios y los impuestos.</p>'}`;
+  const C=v.fin.completa,R=C.resumen,P=C.principal,r=v.fin.resumen,K=P.confirmar.resumen,I=P.imprevistos,F=P.fijos,Pr=P.presupuesto;
+  const mayor=I.porCategoria.find(c=>c.costoMes>0)||null;
+  const ficha=(tab,titulo,cifra,lineas,tono='')=>`<article class="ficha-fin ${tono}"><h3>${esc(titulo)}</h3><p class="grande">${esc(cifra)}</p><ul>${lineas.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><button class="boton suave chico" data-tab="agA6:${tab}">Ver y gestionar</button></article>`;
+  const fichas=[
+    ficha('pedidos','Confirmar pago y entrega',`${K.faltaPago} esperan pago`,[`${soles(K.porCobrarEntregado)} entregado y aún sin cobrar`,K.vencido>0?`${soles(K.vencido)} ya vencido`:'Nada vencido',`${K.enCamino} en camino · ${K.cerrados} ventas cerradas`],K.vencido>0?'aviso':''),
+    ficha('cobros','Cuentas por cobrar',soles(R.porCobrar),[R.vencido>0?`${soles(R.vencido)} vencido`:'Nada vencido',`${soles(R.porVencer7)} vence en 7 días`,`${C.cxc.facturasAbiertas} factura(s) abiertas`],R.vencido>0?'aviso':''),
+    ficha('pagos','Cuentas por pagar',soles(R.porPagar),[R.vencidoPagar>0?`${soles(R.vencidoPagar)} vencido`:'Nada vencido',`${soles(R.vence7)} vence en 7 días`,`${C.cxp.filas.filter(f=>f.saldo>0).length} documento(s) pendientes`],R.vencidoPagar>0?'aviso':''),
+    ficha('fijos','Gastos fijos del mes',F?soles(F.total):'ND',F?[`Planilla ${soles(F.lineas[0].mes)}`,`Servicios ${soles(F.lineas[1].mes)}`,`Depreciación ${soles(F.lineas[3].mes)} (no sale dinero)`]:['Se activan con la actividad automática']),
+    ficha('imprevistos','Gastos imprevistos del mes',soles(I.totalMes),[I.vecesMes?`${I.vecesMes} problema(s) con costo`:'Ningún problema con costo',mayor?`El que más pesa: ${mayor.categoria.toLowerCase()} (${soles(mayor.costoMes)})`:'Cada problema queda registrado con su costo',`Por pagar a terceros: ${soles(I.porPagar)}`],I.totalMes>0?'aviso':''),
+    ficha('presupuesto','Presupuesto del mes',Pr?`${num(Pr.total.vigente?Pr.total.gastado/Pr.total.vigente*100:0)} % usado`:'ND',Pr?[`Gastado ${soles(Pr.total.gastado)} de ${soles(Pr.total.vigente)}`,`Disponible ${soles(Pr.total.disponible)}`,`Los imprevistos pesan ${num(Pr.pesoImprevistos)} % del gasto`]:['Se activa con la actividad automática'])
+  ].join('');
+  return `${cifras([['Dinero disponible',soles(R.caja),R.cuentas?`en ${Object.keys(R.cuentas).length} cuentas propias`:'cuenta bancaria única','bien'],['Nos deben',soles(R.porCobrar),R.vencido>0?`${soles(R.vencido)} ya vencido`:'nada vencido',R.vencido>0?'aviso':'bien'],['Debemos',soles(R.porPagar),R.vence7>0?`${soles(R.vence7)} vence en 7 días`:'nada vence esta semana'],
+      ['Gastado en el mes',Pr?soles(Pr.total.gastado):'ND',Pr?`${soles(Pr.total.fijos)} fijos · ${soles(Pr.total.imprevistos)} imprevistos`:'']])}
+    <div class="tablero-fin">${fichas}</div>
+    ${/Nada pendiente/.test(B.controles||'')?'':B.controles}
+    ${r.alertas.length?sec('Qué requiere atención',`<ul class="alertas-fin">${r.alertas.map(a=>`<li class="n-${esc(a.nivel)}">${esc(a.texto)}</li>`).join('')}</ul>`):''}
+    ${sec('Lo que Finanzas resolvió sola',tabla([{t:'Cuándo'},{t:'Qué hizo'},{t:'Resultado'}],C.ger.decisiones.slice(0,5).map(d=>[`${fecha(d.fecha)} ${esc(hora(d.hora))}`,`<strong>${esc(d.tipo)}</strong><br><small>${esc(d.detalle)}</small>`,esc(d.resultado)]),{vacio:'Todavía no hubo gestiones automáticas.'}),'Cobros y pagos que coinciden con sus documentos se aplican solos; la persona solo interviene en excepciones.')}
+    ${C.activa?'':'<p class="nota aviso">Activa la actividad automática en el Orquestador para ver las cuatro cuentas de tesorería, la planilla, los servicios y los impuestos.</p>'}`;
+}
+
+// ---------- Confirmar pago y entrega de cada pedido ----------
+const PASOS_CIERRE=[['EN_CAMINO','Falta entregar'],['FALTA_FACTURA','Falta la factura'],['FALTA_PAGO','Falta el pago'],['FALTA_CONCILIAR','Falta cuadrar con el banco'],['CERRADO','Venta cerrada']];
+function pedidos(v,ui){
+  const X=v.fin.completa.principal.confirmar,K=X.resumen,N={EN_CAMINO:K.enCamino,FALTA_FACTURA:K.faltaFactura,FALTA_PAGO:K.faltaPago,FALTA_CONCILIAR:K.faltaConciliar,CERRADO:K.cerrados};
+  const filtro=ui.finConf||'FALTA_PAGO',lista=X.filas.filter(f=>filtro==='TODOS'||f.estado===filtro);
+  const E={EN_CAMINO:['PENDIENTE','Falta entregar'],FALTA_FACTURA:['PENDIENTE','Falta la factura'],FALTA_PAGO:['PENDIENTE','Falta el pago'],FALTA_CONCILIAR:['PENDIENTE','Falta cuadrar con el banco'],CERRADO:['CUMPLIDO','Venta cerrada']};
+  const pasos=`<ol class="pasos-cierre">${PASOS_CIERRE.map(([k,t],i)=>`<li><button type="button" class="${filtro===k?'act':''}" data-ui="finConf:${k}"><span class="n">${N[k]}</span><span>${esc(t)}</span></button></li>`).join('')}<li><button type="button" class="${filtro==='TODOS'?'act':''}" data-ui="finConf:TODOS"><span class="n">${X.filas.length}</span><span>Todos</span></button></li></ol>`;
+  return `<section><h2>Confirmar pago y entrega de pedidos</h2><p class="regla-cierre">${esc(X.regla)}</p>${pasos}
+    ${tabla([{t:'Pedido'},{t:'Cliente'},{t:'Entrega'},{t:'Factura'},{t:'Importe',n:1},{t:'Cobrado',n:1},{t:'Saldo',n:1},{t:'Vence / próximo cobro'},{t:'Situación'},{t:''}],
+      lista.map(f=>[`${esc(f.caso)}<br><small>${esc(f.pedido)}</small>`,esc(f.cliente),f.entregas?`${f.entregadas} de ${f.entregas}${f.fechaEntrega?`<br><small>${fecha(f.fechaEntrega)}</small>`:''}`:'—',f.facturas.length?f.facturas.map(esc).join('<br>'):'—',
+        soles(f.importe),soles(f.cobrado),soles(f.saldo),f.vence?`${fecha(f.vence)}${f.vencida?' <span class="vencida">vencida</span>':''}${f.proximo?`<br><small>Próximo cobro: ${fecha(f.proximo.fecha)}${f.proximo.monto?` · ${soles(f.proximo.monto)}`:' · el saldo'}</small>`:''}`:'—',
+        estado(E[f.estado][0],E[f.estado][1]),f.tarea&&(v.tareas||[]).some(x=>x.id===f.tarea)?`<button class="boton suave chico" data-tarea="${esc(f.tarea)}">Registrar depósito</button>`:'']),
+      {vacio:'Ningún pedido en esta situación.'})}
+    <p class="nota">Cada depósito que llega se aplica solo a la factura que corresponde y baja el saldo del pedido. Cuando el saldo llega a cero y el banco lo confirma, el pedido se cierra solo. Registrar un depósito a mano solo hace falta si el cliente paga antes de lo previsto.</p></section>`;
+}
+
+// ---------- Gastos fijos ----------
+function fijos(v){
+  const F=v.fin.completa.principal.fijos;
+  if(!F)return '<p class="nota aviso">Los gastos fijos (planilla, servicios, impuestos y depreciación) se activan con la actividad automática en el Orquestador.</p>';
+  return `<section><h2>Gastos fijos de ${esc(F.mes)}</h2><p class="nota-panel">Son los que se repiten todos los meses aunque no pase ningún problema.</p>
+    ${tabla([{t:'Concepto'},{t:'Este mes',n:1},{t:'Próximo pago'},{t:'Cuándo se paga'}],F.lineas.map(l=>[`<strong>${esc(l.nombre)}</strong>`,l.mes===null?'—':soles(l.mes),l.proximo?`${fecha(l.proximo.fecha)}${l.proximo.monto?` · ${soles(l.proximo.monto)}${l.proximo.estimado?' (estimado)':''}`:''}`:'No sale dinero',esc(l.regla)]))}
+    <p class="nota">Total de gastos fijos del mes: <strong>${soles(F.total)}</strong>${F.lineas[2].mes>0?' (incluye el IGV acumulado por pagar)':''}.</p></section>
+    ${sec('Gastos fijos por área',tabla([{t:'Área'},{t:'Planilla',n:1},{t:'Servicios',n:1},{t:'Depreciación',n:1},{t:'Total',n:1}],F.porArea.map(a=>[esc(a.nombre),soles(a.planilla),soles(a.servicios),soles(a.depreciacion),`<strong>${soles(a.total)}</strong>`])))}`;
+}
+
+// ---------- Gastos imprevistos y cuánto cuesta cada problema ----------
+const EFECTO={presupuesto:'Gasta presupuesto del área',resultado:'Pérdida: baja la utilidad',interno:'Costo propio',compras:'Compra más cara'};
+function imprevistos(v){
+  const P=v.fin.completa.principal,I=P.imprevistos,T=P.tarifario;
+  return `${cifras([['Problemas con costo este mes',num(I.vecesMes),'cada uno queda registrado con su causa'],['Costo del mes',soles(I.totalMes),`en total desde el inicio: ${soles(I.total)}`,I.totalMes>0?'aviso':''],['Sale de caja este mes',soles(I.saleDeCajaMes),'servicios de terceros, con IGV'],['Por pagar a terceros',soles(I.porPagar),'se paga a los 7 días']])}
+    ${sec('Cuánto costó cada tipo de problema',tabla([{t:'Tipo de problema'},{t:'Veces',n:1},{t:'Costo total',n:1},{t:'Este mes',n:1}],I.porCategoria.map(c=>[esc(c.categoria),num(c.veces),soles(c.costo),soles(c.costoMes)]),{vacio:'Todavía no pasó ningún problema con costo. Se registran solos cuando ocurren o al simularlos.'}),I.nota)}
+    ${sec('Cada problema, con su costo',(()=>{const fila=f=>[fecha(f.fecha),esc(f.categoria),`${esc(f.concepto)}${f.detalle?`<br><small>${esc(f.detalle)}</small>`:''}`,esc(f.origen),f.caso?esc(f.caso):'—',`<strong>${soles(f.costo)}</strong>${f.conIgv!==f.costo?`<br><small>${soles(f.conIgv)} con IGV</small>`:''}`,esc(f.centroNombre),esc(EFECTO[f.efecto]||''),esc(f.estadoPago)];
+      const col=[{t:'Fecha'},{t:'Tipo'},{t:'Qué pasó'},{t:'Origen'},{t:'Pedido'},{t:'Costo',n:1},{t:'Área'},{t:'Efecto'},{t:'Pago'}],vac={vacio:'Sin problemas con costo todavía.'};
+      return `${tabla(col,I.filas.slice(0,10).map(fila),vac)}${I.filas.length>10?`<details class="asiento"><summary>Ver los ${I.filas.length-10} anteriores</summary>${tabla(col,I.filas.slice(10).map(fila),vac)}</details>`:''}`;})())}
+    ${I.retenidos.lotes.length?sec('Lotes retenidos por Calidad',tabla([{t:'Lote'},{t:'Producto'},{t:'Cajas',n:1},{t:'Valor retenido',n:1}],I.retenidos.lotes.map(l=>[esc(l.lote),esc(l.producto),num(l.cajas),soles(l.valor)])),`Es dinero inmovilizado, no gasto: solo se pierde si el lote se descarta. Total retenido: ${soles(I.retenidos.valor)}.`):''}
+    ${sec('Mantenimiento de máquinas, por tipo',tabla([{t:'Tipo de máquina'},{t:'Preventivos',n:1},{t:'Costo preventivo',n:1},{t:'Correctivos',n:1},{t:'Costo correctivo',n:1},{t:'Costo medio por avería',n:1},{t:'Reparaciones con terceros',n:1},{t:'Total',n:1}],P.mantenimiento.map(m=>[esc(m.familia),num(m.preventivas),soles(m.costoPreventivo),num(m.correctivas),soles(m.costoCorrectivo),m.costoMedio===null?'—':soles(m.costoMedio),soles(m.externo),`<strong>${soles(m.total)}</strong>`]),{vacio:'Todavía no hubo mantenimientos.'}))}
+    <details class="asiento"><summary>Cuánto cuesta cada problema: tarifas y reglas (${T.lista.length} servicios)</summary>
+      ${tabla([{t:'Servicio'},{t:'Se usa en'},{t:'Tarifa (sin IGV)',n:1},{t:'Unidad'},{t:'Veces usado',n:1},{t:'Gastado',n:1}],T.lista.map(t=>[esc(t.nombre),esc(t.categoria),t.precio===null?'Según cotización':soles(t.precio),esc(t.unidad),num(t.veces),soles(t.gastado)]))}
+      <ul class="lista-simple">${T.reglas.map(r=>`<li><strong>${esc(r.tema)}:</strong> ${esc(r.regla)}${r.detalle?` <small>${esc(r.detalle)}</small>`:''}</li>`).join('')}</ul></details>
+    ${sec('Simular un problema con costo',simular([['Obligaciones simultáneas','obligaciones'],['Incremento de costos de materiales','incremento_costos'],['Factura de proveedor inconsistente','factura_inconsistente']]),'Los problemas de planta, almacén y transporte se simulan desde su agente; su costo aparece aquí solo.')}`;
+}
+
+// ---------- Presupuesto del mes y efecto de los problemas ----------
+function presupuesto(v){
+  const P=v.fin.completa.principal.presupuesto,G=v.fin.completa.ger;
+  if(!P)return '<p class="nota aviso">El presupuesto por área se activa con la actividad automática en el Orquestador.</p>';
+  const T=P.total;
+  return `${cifras([['Presupuesto del mes',soles(T.vigente),'suma de todas las áreas'],['Gastado',soles(T.gastado),`${num(T.vigente?T.gastado/T.vigente*100:0)} % del presupuesto`],['Disponible',soles(T.disponible),'lo que queda por usar','bien'],['Efecto de los imprevistos',soles(T.imprevistos),`${num(P.pesoImprevistos)} % de lo gastado`,T.imprevistos>0?'aviso':'']])}
+    ${sec(`Presupuesto de ${P.mes} por área`,tabla([{t:'Área'},{t:'Presupuesto',n:1},{t:'Gastos fijos',n:1},{t:'Operación normal',n:1},{t:'Imprevistos',n:1},{t:'Gastado',n:1},{t:'Disponible',n:1},{t:'Uso del presupuesto'},{t:'Sin los imprevistos'}],
+      P.areas.map(a=>[esc(a.nombre),soles(a.vigente),soles(a.fijos),soles(a.rutina),a.imprevistos>0?`<strong class="aviso-t">${soles(a.imprevistos)}</strong>`:soles(0),soles(a.gastado),soles(a.disponible),a.uso===null?'—':`${medidor(a.gastado,a.vigente,{etiqueta:`${a.nombre} usó ${a.uso} %`,tono:a.uso>100?'mal':a.uso>85?'aviso':'bien'})}<small>${num(a.uso)} %</small>`,a.usoSinImprevistos===null?'—':`${num(a.usoSinImprevistos)} %`])),P.nota)}
+    ${sec('Cómo se reparte lo gastado',barra([{t:'Gastos fijos',v:T.fijos,c:'s1'},{t:'Operación normal (compras y viajes)',v:T.rutina,c:'s3'},{t:'Imprevistos',v:T.imprevistos,c:'s2'}],{unidad:'soles',titulo:'Reparto del gasto del mes'}))}
+    ${sec('Presupuesto movido entre áreas',tabla([{t:'Cuándo'},{t:'De'},{t:'A'},{t:'Importe',n:1},{t:'Por qué'}],G.reasignaciones.map(r=>[fecha(r.fecha),esc(r.deNombre),esc(r.aNombre),soles(r.monto),esc(r.motivo)]),{vacio:'Todavía no hizo falta mover presupuesto de un área a otra.'}))}
+    <p class="en-linea">${ir('presup','Ver proyección de caja y capital de trabajo (para decidir)')}</p>`;
 }
 
 // ---------- Cobros y clientes ----------
@@ -96,7 +160,7 @@ function cobros(v,ui){
   if(S.act==='facturas'){
     const sel=ui.finFactura&&X.facturas.find(f=>f.id===ui.finFactura);
     cuerpo=`${cifras([['Total por cobrar',soles(X.total),`${X.facturasAbiertas} factura(s) abiertas`],['Vencido',soles(X.vencido),X.vencido>0?'se está cobrando':'nada vencido',X.vencido>0?'aviso':'bien'],['Vence en 7 días',soles(X.porVencer7),'']])}
-      ${sec('Edad de la deuda',X.total>0?barra([{t:'Dentro del plazo',v:X.aging.alDia,c:'a1'},{t:'1–30 días',v:X.aging.t1,c:'a2'},{t:'31–60',v:X.aging.t2,c:'a3'},{t:'61–90',v:X.aging.t3,c:'a4'},{t:'Más de 90',v:X.aging.t4,c:'a5'}],{total:X.total,unidad:'soles',titulo:'Edad de la deuda'}):nada('No hay deuda abierta.'))}
+      ${sec('Edad de la deuda',X.total>0?barra([{t:'Dentro del plazo',v:X.aging.alDia,c:'seg-a1'},{t:'1–30 días',v:X.aging.t1,c:'seg-a2'},{t:'31–60',v:X.aging.t2,c:'seg-a3'},{t:'61–90',v:X.aging.t3,c:'seg-a4'},{t:'Más de 90',v:X.aging.t4,c:'seg-a5'}],{total:X.total,unidad:'soles',titulo:'Edad de la deuda'}):nada('No hay deuda abierta.'))}
       ${sec('Facturas',`${tabla([{t:'Factura'},{t:'Cliente'},{t:'Importe',n:1},{t:'Abonado',n:1},{t:'Saldo',n:1},{t:'Vence'},{t:'Pago'},{t:'Plazo'},{t:'Gestión'},{t:''}],X.facturas.map(f=>[esc(f.id),esc(f.clienteNombre),soles(f.importe),soles(f.cobrado),soles(f.saldo),fecha(f.vence),et(ETIQ_PAGO,f.estadoPago),f.vencimiento?(f.vencimiento==='VENCIDA'?estado('BLOQUEADA',`Vencida hace ${f.diasAtraso} d`):et(ETIQ_VENC,f.vencimiento)):'—',f.gestion?et(ETIQ_GEST,f.gestion):'—',`<button class="boton suave chico" data-ui="finFactura:${esc(f.id)}">${ui.finFactura===f.id?'Ocultar':'Ver detalle'}</button>`]))}${sel?detalleFactura(sel):''}`,'Pulsa «Ver detalle» para ver todos los cobros de la factura, con fecha, hora, medio de pago, saldo antes y después.')}`;
   }else if(S.act==='abonos'){
     cuerpo=sec('Cobros recibidos (los más recientes)',tabla([{t:'Fecha'},{t:'Hora'},{t:'Cliente'},{t:'Factura'},{t:'Medio'},{t:'Tipo'},{t:'Importe',n:1},{t:'Saldo antes',n:1},{t:'Saldo después',n:1},{t:'Cuenta'},{t:'Estado'}],X.cobros.map(c=>[fecha(c.fecha),esc(hora(c.hora)),esc(c.cliente),esc(c.factura)+(c.anticipo?' <small>anticipo</small>':''),esc(c.medio),esc(c.modalidad),soles(c.importe),c.antes===null?'—':soles(c.antes),c.despues===null?'—':soles(c.despues),esc(c.cuenta),et(ETIQ_CONC,c.revertido?'REVERTIDO':c.conciliacion)])),
@@ -134,7 +198,7 @@ function pagos(v,ui,B){
     c=`${cifras([['Total por pagar',soles(P.porPagar),'compras, servicios, planilla e impuestos'],['Vencido',soles(P.vencido),P.vencido>0?'se paga hoy si hay fondos':'nada vencido',P.vencido>0?'mal':'bien'],['Vence en 7 días',soles(P.vence7),''],['Recibido sin factura',soles(P.sinFactura),'se registra como provisión',P.sinFactura>0?'aviso':'']])}
       ${P.liquidez?`<p class="nota ${P.liquidez.alcanza?'bien':'mal'}">${esc(P.liquidez.texto)}</p>`:''}
       ${sec('Cuentas por pagar',`${tabla([{t:'Documento'},{t:'A quién'},{t:'Tipo'},{t:'Importe',n:1},{t:'Saldo',n:1},{t:'Vence'},{t:'Prioridad'},{t:'Documentos'},{t:'Pago'},{t:''}],P.filas.map(f=>[esc(f.id),esc(f.acreedor),esc(f.tipo),soles(f.importe),soles(f.saldo),fecha(f.vence),f.prioridad?et(PRIO,f.prioridad):'—',et(DOC,f.estadoDocumental),et(PAGO,f.estadoPago),`<button class="boton suave chico" data-ui="finPago:${esc(f.id)}">${ui.finPago===f.id?'Ocultar':'Ver detalle'}</button>`]))}${sel?detallePago(sel):''}`,'Una factura de proveedor solo se paga si coincide con la orden de compra y lo recibido. Planilla e impuestos tienen prioridad crítica.')}
-      ${sec('Edad de la deuda con proveedores',P.porPagar>0?barra([{t:'Dentro del plazo',v:P.aging.alDia,c:'a1'},{t:'1–30 días',v:P.aging.t1,c:'a2'},{t:'31–60',v:P.aging.t2,c:'a3'},{t:'Más de 60',v:(P.aging.t3||0)+(P.aging.t4||0),c:'a5'}],{total:P.porPagar,unidad:'soles',titulo:'Edad de la deuda'}):nada('No hay deuda con proveedores.'))}`;
+      ${sec('Edad de la deuda con proveedores',P.porPagar>0?barra([{t:'Dentro del plazo',v:P.aging.alDia,c:'seg-a1'},{t:'1–30 días',v:P.aging.t1,c:'seg-a2'},{t:'31–60',v:P.aging.t2,c:'seg-a3'},{t:'Más de 60',v:(P.aging.t3||0)+(P.aging.t4||0),c:'seg-a5'}],{total:P.porPagar,unidad:'soles',titulo:'Edad de la deuda'}):nada('No hay deuda con proveedores.'))}`;
   }else if(S.act==='programados'){
     c=sec('Pagos de los próximos 14 días',`${P.liquidez?`<p class="nota ${P.liquidez.alcanza?'bien':'mal'}">${esc(P.liquidez.texto)}</p>`:''}${tabla([{t:'Fecha'},{t:'Concepto'},{t:'A quién'},{t:'Importe',n:1},{t:'Tipo'}],P.programacion.map(p=>[fecha(p.fecha),esc(p.concepto),esc(p.acreedor),soles(p.monto),esc(p.tipo.toLowerCase())]),{vacio:'No hay pagos próximos.'})}`,'Si la cuenta de pagos no alcanza, Tesorería traslada fondos desde la recaudadora (y usa la reserva solo si hace falta). Un traslado entre cuentas propias no es gasto.')
       +sec('Simular un problema',simular([['Obligaciones simultáneas','obligaciones'],['Factura de proveedor inconsistente','factura_inconsistente'],['Incremento de costos de materiales','incremento_costos'],['Crisis de liquidez','liquidez']]));
@@ -266,7 +330,7 @@ function rentab(v,ui){
   else if(S.act==='pedidos')c=sec('Margen de contribución por pedido',tabla([{t:'Pedido'},{t:'Cliente'},{t:'Ventas',n:1},{t:'Costo',n:1},{t:'Margen bruto',n:1},{t:'Logística',n:1},{t:'Contribución',n:1}],R.pedidos.map(p=>[esc(p.caso),esc(p.cliente),soles(p.ventas),soles(p.costo),soles(p.margenBruto),p.logistica===null?'ND':soles(p.logistica),p.contribucion===null?'ND':soles(p.contribucion)])),'Contribución = ventas − costo − logística del viaje que lo entregó. ND si el viaje aún no tiene costo real.');
   else if(S.act==='rutas')c=sec('Resultado por viaje',tabla([{t:'Viaje'},{t:'Fecha'},{t:'Paradas',n:1},{t:'Ingresos de lo entregado',n:1},{t:'Costo del viaje',n:1},{t:'Resultado',n:1}],R.rutas.map(r=>[esc(r.viaje),fecha(r.fecha),r.paradas,soles(r.ingresos),soles(r.costo),soles(r.resultado)])));
   else if(S.act==='lotes')c=sec('Margen estándar por lote',tabla([{t:'Lote'},{t:'Producto'},{t:'Cajas',n:1},{t:'Costo',n:1},{t:'Venta a precio de lista',n:1},{t:'Margen'}],R.lotes.map(l=>[esc(l.lote),esc(l.producto),num(l.cajas),soles(l.costo),soles(l.ventaEstandar),`${l.margen} %`])));
-  else if(S.act==='areas')c=R.centros?sec('Gasto del mes por área',barra(R.centros.filter(x=>x.gasto>0).map((x,i)=>({t:x.nombre,v:x.gasto,c:['s1','s2','s3','s4','a1','a2','a3','a4','a5','s1'][i%10]})),{unidad:'soles',titulo:'Gasto por área'})):nada('El gasto por área se registra con la actividad automática.');
+  else if(S.act==='areas')c=R.centros?sec('Gasto del mes por área',barra(R.centros.filter(x=>x.gasto>0).map((x,i)=>({t:x.nombre,v:x.gasto,c:['s1','s2','s3','s4','seg-a1','seg-a2','seg-a3','seg-a4','seg-a5','s1'][i%10]})),{unidad:'soles',titulo:'Gasto por área'})):nada('El gasto por área se registra con la actividad automática.');
   else{
     const P=G.precios;
     c=`${sec('Precio neto de venta y costo, por producto',P.productos.map(p=>lineas([{nombre:'Precio neto cobrado',puntos:p.puntos.map(q=>({x:q.fecha,y:q.neto}))},{nombre:'Costo estándar',puntos:p.puntos.map(q=>({x:q.fecha,y:p.costo}))}],{titulo:p.nombre,formato:x=>x.toFixed(2),alto:150})).join(''))}
@@ -316,9 +380,15 @@ function decisiones(v){
 
 export function panelFinanzas(v,ui,B){
   const act=(ui.tab||{}).agA6||'resumen';
-  const btn=([k,t])=>`<button role="tab" data-tab="agA6:${k}" aria-selected="${k===act}">${esc(t)}</button>`;
-  const nav=`<nav class="pestanas" role="tablist" aria-label="Finanzas del día a día">${OPERATIVAS.map(btn).join('')}</nav><nav class="pestanas gerencia" role="tablist" aria-label="Finanzas para decidir"><span class="grupo-pestanas">Para decidir</span>${GERENCIALES.map(btn).join('')}</nav>`;
-  const cuerpo={resumen:()=>resumen(v,B),cobros:()=>cobros(v,ui),pagos:()=>pagos(v,ui,B),tesoreria:()=>tesoreria(v,ui,B),costos:()=>costos(v,ui),contabilidad:()=>contabilidad(v,ui),docs:()=>`${tabDocumentos(v,ui,'A6')}${tabHistorial(v,ui,'A6')}`,
+  const esGer=GERENCIALES.some(([k])=>k===act),enDetalle=DETALLE.some(([k])=>k===act);
+  const btn=sel=>([k,t])=>`<button role="tab" data-tab="agA6:${k}" aria-selected="${k===sel}">${esc(t)}</button>`;
+  const modo=`<div class="modo-fin" role="group" aria-label="Tipo de finanzas"><button type="button" ${esGer?'data-tab="agA6:resumen"':''} aria-pressed="${!esGer}"><strong>Finanzas operativas</strong><small>El día a día: pedidos, cobros, pagos y gastos</small></button>
+    <button type="button" ${esGer?'':'data-tab="agA6:panel"'} aria-pressed="${esGer}"><strong>Finanzas gerenciales</strong><small>Para decidir: resultados, rentabilidad, presupuesto e inversión</small></button></div>`;
+  const nav=esGer
+    ?`<nav class="pestanas" role="tablist" aria-label="Finanzas gerenciales">${GERENCIALES.map(btn(act)).join('')}</nav>`
+    :`<nav class="pestanas" role="tablist" aria-label="Finanzas operativas">${PRINCIPALES.map(btn(act)).join('')}<button role="tab" ${enDetalle?'':'data-tab="agA6:tesoreria"'} aria-selected="${enDetalle}">Más detalle</button></nav>${enDetalle?`<nav class="sub-pestanas" role="tablist" aria-label="Más detalle">${DETALLE.map(([k,t])=>`<button type="button" role="tab" class="${k===act?'act':''}" data-tab="agA6:${k}">${esc(t)}</button>`).join('')}</nav>`:''}`;
+  const cuerpo={resumen:()=>resumen(v,B),pedidos:()=>pedidos(v,ui),cobros:()=>cobros(v,ui),pagos:()=>pagos(v,ui,B),fijos:()=>fijos(v),imprevistos:()=>imprevistos(v),presupuesto:()=>presupuesto(v),
+    tesoreria:()=>tesoreria(v,ui,B),costos:()=>costos(v,ui),contabilidad:()=>contabilidad(v,ui),docs:()=>`${tabDocumentos(v,ui,'A6')}${tabHistorial(v,ui,'A6')}`,
     panel:()=>panel(v,ui),estados:()=>estados(v,ui),rentab:()=>rentab(v,ui),presup:()=>presup(v,ui),inversion:()=>inversion(v,ui),decisiones:()=>decisiones(v)}[act]||(()=>resumen(v,B));
-  return nav+cuerpo();
+  return modo+nav+cuerpo();
 }

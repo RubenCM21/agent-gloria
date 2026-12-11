@@ -200,7 +200,7 @@ function pintarCabecera(){
       <button class="boton suave chico" data-avanzar="dia">+1 día</button>
       ${cli?'':`<button class="boton chico" data-evento="uno" ${v.reloj?.proximo?`title="Salta a ${fecha(v.reloj.proximo.fecha)} ${v.reloj.proximo.hora}: lo siguiente que ocurre"`:'disabled title="No hay nada programado"'}>${icono('jugar')}Próximo evento</button><button class="boton suave chico" data-evento="entrega" title="Corre evento por evento hasta que el último pedido confirmado queda entregado">Hasta la entrega</button><button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button><button class="boton suave chico" data-puntos title="Guardar el estado y volver a él después">Puntos${v.puntos?.length?` <small>${v.puntos.length}</small>`:''}</button>`}</div>
     <button class="boton boton-chat" data-chat="${S.chatAbierto?'cerrar':'abrir'}" aria-expanded="${S.chatAbierto}">${icono('chat')}<span>Chat<span class="largo"> del cliente</span></span>${nuevos&&!S.chatAbierto?`<b class="contador">${nuevos}</b>`:''}</button>
-    <div class="cab-sim">${cli?'':iaEstadoHtml()}<span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
+    <div class="cab-sim"><span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
     <button class="boton suave chico" data-reiniciar title="Borra la simulación de este navegador y empieza de cero">Reiniciar</button></div>`;
   void r;
 }
@@ -225,7 +225,7 @@ function pintarChat(borrador){
   S.vistosChat=v.chat.filter(m=>m.rol==='agente').length;
   const lista=v.chat.length?v.chat.map((m,i)=>mensajeChat(m,i===v.chat.length-1&&!S.pendienteChat)).join(''):
     mensajeChat({rol:'agente',texto:'Hola, soy el asistente comercial. Dime qué leche necesitas, cuántas cajas y para qué día.',sugerencias:['¿Qué leches tienen y a qué precio?']},true);
-  el.chat.innerHTML=`<header><div><h2>Chat de La Alameda</h2><p>Tu asesor comercial te atiende aquí.</p></div><button class="cerrar" data-chat="cerrar" aria-label="Cerrar el chat">${icono('cerrar')}</button></header>
+  el.chat.innerHTML=`<header><div><h2>Chat de La Alameda</h2><p>Tu asesor comercial te atiende aquí.</p>${iaEstadoHtml()}</div><button class="cerrar" data-chat="cerrar" aria-label="Cerrar el chat">${icono('cerrar')}</button></header>
     <ol class="mensajes" aria-live="polite">${lista}${S.pendienteChat?`<li class="msg cliente"><div class="burbuja">${esc(S.pendienteChat)}</div></li><li class="msg agente"><div class="burbuja escribiendo" aria-label="Escribiendo"><i></i><i></i><i></i></div></li>`:''}</ol>
     <form data-forma="chat"><label class="oculto" for="mensaje">Mensaje del cliente</label><textarea id="mensaje" name="mensaje" rows="2" maxlength="600" placeholder="Escribe como Marcela, de La Alameda">${esc(typeof borrador==='string'?borrador:previo||'')}</textarea>
       <button class="boton" ${S.pendienteChat?'disabled':''} aria-label="Enviar">${icono('enviar')}</button></form>`;

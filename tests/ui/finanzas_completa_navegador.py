@@ -1,4 +1,4 @@
-# Prueba de navegador: Finanzas completa (A6). Recorre las 13 pestañas, sus sub-pestañas y los detalles que se abren al pulsar.
+# Prueba de navegador: Finanzas completa (A6). Recorre los dos modos (operativas y gerenciales), sus pestañas, sub-pestañas y los detalles que se abren al pulsar.
 # Uso: node scripts/dev-server.mjs 3111 &  python3 -I tests/ui/finanzas_completa_navegador.py  (capturas en /tmp/shots, prefijo fin_)
 from playwright.sync_api import sync_playwright
 import uuid, sys
@@ -30,14 +30,32 @@ with sync_playwright() as p:
     pg.goto(BASE + '/#/agente/A6'); pg.wait_for_timeout(1800)
 
     def ir(tab):
-        pg.locator(f'[data-tab="agA6:{tab}"]').click(); pg.wait_for_timeout(500)
+        pg.locator(f'[data-tab="agA6:{tab}"]').first.click(); pg.wait_for_timeout(500)
 
     def sub(k, v):
         pg.locator(f'[data-ui="{k}:{v}"]').first.click(); pg.wait_for_timeout(400)
 
-    ok(pg.locator('nav.pestanas [data-tab^="agA6:"]').count() == 13, 'Finanzas muestra 7 pestañas del día a día y 6 para decidir')
+    ok(pg.locator('nav.pestanas[aria-label="Finanzas operativas"] [role=tab]').count() == 8, 'Finanzas operativas: 7 pestañas principales y «Más detalle»')
+    ok(pg.locator('.modo-fin button').count() == 2, 'se elige entre finanzas operativas y gerenciales')
     ir('resumen'); ok('Dinero disponible' in pg.inner_text('main'), 'resumen: dinero disponible, por cobrar y por pagar en lenguaje claro')
+    ok(pg.locator('.ficha-fin').count() == 6, 'el resumen muestra primero las seis cosas principales')
+    txt = pg.inner_text('main')
+    ok(all(x in txt for x in ['Confirmar pago y entrega', 'Cuentas por cobrar', 'Cuentas por pagar', 'Gastos fijos del mes', 'Gastos imprevistos del mes', 'Presupuesto del mes']), 'las fichas nombran pago y entrega, por cobrar, por pagar, gastos fijos, imprevistos y presupuesto')
     pg.screenshot(path='/tmp/shots/fin_resumen.png', full_page=True)
+
+    ir('pedidos'); ok('Confirmar pago y entrega de pedidos' in pg.inner_text('main') and pg.locator('.pasos-cierre button').count() == 6, 'pago y entrega: pasos hasta cerrar la venta')
+    ok('entregado, facturado, cobrado' in pg.inner_text('.regla-cierre'), 'se explica la regla para cerrar una venta')
+    for k in ['TODOS', 'EN_CAMINO', 'CERRADO', 'FALTA_PAGO']: sub('finConf', k)
+    ok(pg.locator('main table tbody tr').count() > 0, 'pago y entrega: lista de pedidos con su situación')
+    pg.screenshot(path='/tmp/shots/fin_pedidos.png', full_page=True)
+    ir('fijos'); ok('Planilla' in pg.inner_text('main') and 'Servicios' in pg.inner_text('main') and 'Depreciación' in pg.inner_text('main'), 'gastos fijos: planilla, servicios, impuestos y depreciación')
+    ir('imprevistos'); tx = pg.inner_text('main')
+    ok('Cuánto costó cada tipo de problema' in tx and 'Cada problema, con su costo' in tx and 'Mantenimiento de máquinas, por tipo' in tx, 'imprevistos: costo de cada tipo de problema, cada problema y mantenimiento por tipo de máquina')
+    ok(pg.locator('details.asiento summary', has_text='tarifas y reglas').count() == 1, 'imprevistos: se ve cuánto cuesta cada problema (tarifas y reglas)')
+    pg.screenshot(path='/tmp/shots/fin_imprevistos.png', full_page=True)
+    ir('presupuesto'); tx = pg.inner_text('main')
+    ok('Imprevistos' in tx and 'Gastos fijos' in tx and 'Sin los imprevistos' in tx, 'presupuesto: fijos, operación normal e imprevistos por área')
+    pg.screenshot(path='/tmp/shots/fin_presupuesto.png', full_page=True)
 
     ir('cobros')
     ok(pg.locator('table.datos, table').count() > 0 and 'Facturas' in pg.inner_text('main'), 'cobros: lista de facturas por cobrar')
@@ -79,8 +97,9 @@ with sync_playwright() as p:
     ir('inversion')
     for k in ['reparar', 'oportunidades', 'hipotesis']: sub('finInv', k)
     ir('decisiones')
+    ok(pg.locator('nav.pestanas[aria-label="Finanzas gerenciales"] [role=tab]').count() == 6, 'Finanzas gerenciales: 6 pestañas')
     # Simular desde Finanzas: abono incompleto
-    ir('cobros'); sub('finCobros', 'abonos')
+    ir('resumen'); ir('cobros'); sub('finCobros', 'abonos')
     pg.locator('[data-simular-tipo="A6:abono_incompleto"]').click(); pg.wait_for_timeout(2500)
     ok(not errs, 'sin errores de consola ni de página' + (': ' + errs[0][:150] if errs else ''))
     b.close()
