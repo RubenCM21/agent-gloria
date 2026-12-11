@@ -38,7 +38,18 @@ async function pedir(cuerpo){
 // La hora simulada se extrapola entre consultas con la velocidad del reloj del servidor: pausado no avanza, a ×60 corre un minuto por segundo.
 function fijarRef(vista){const r=vista.reloj;S.ref={sim:vista.ahora,real:Date.now(),k:r?.corriendo?(r.minPorSeg||1)*60:0};}
 S.simAhora=()=>S.ref?S.ref.sim+(Date.now()-S.ref.real)*S.ref.k:Date.now();
-function fijar(vista){fijarRef(vista);S.v=vista;}
+// La conversación se respalda en este navegador: si el servidor devolviera una sesión nueva (reinicio), el chat no desaparece en silencio:
+// se sigue viendo lo escrito y un aviso explica por qué ya no está activo.
+const CLAVE_CHAT=`sie-chat-${sesion}`;
+function resguardarChat(v){
+  if(v.chat?.length){guardado.escribir(CLAVE_CHAT,JSON.stringify(v.chat.slice(-60).map(({rol,texto,fecha})=>({rol,texto,fecha}))));return;}
+  let previo=null;try{previo=JSON.parse(guardado.leer(CLAVE_CHAT)||'null');}catch{previo=null;}
+  if(!previo?.length)return;
+  const motivo=v.reinicio?.motivo?` (${v.reinicio.motivo})`:'';
+  console.warn('El servidor devolvió una sesión nueva',v.reinicio);
+  v.chat=[...previo,{rol:'agente',texto:`La simulación se reinició${motivo}. Lo de arriba quedó como constancia, pero ya no está activo: pídeme de nuevo tu cotización.`,fecha:v.hoy}];
+}
+function fijar(vista){resguardarChat(vista);fijarRef(vista);S.v=vista;}
 async function cargar(){
   const d=await pedir();
   if(!d.ok){el.main.innerHTML=`<div class="falla"><h1>No se pudo abrir el centro</h1><p>${esc(d.error)}</p><button class="boton" data-recargar>Reintentar</button></div>`;return;}
@@ -418,6 +429,7 @@ async function laboratorio(nombre,f){
 
 function reiniciar(){
   confirmar('Reiniciar la simulación','Se borra la simulación actual de este navegador y empieza de cero.','Reiniciar',async()=>{
+    guardado.escribir(CLAVE_CHAT,'[]');
     S.ui={...S.ui,caso:null,etapa:'',genealogia:null,resumen:null,lab:{},filtroAgente:'',filtroNivel:'',filtroCaso:''};S.ultimo=null;S.vistosChat=0;S.diferida=null;
     const d=await accionar('reiniciar',{escenario:'libre'},'ejecutivo',{mensaje:false});
     if(d.ok){avisar('Simulación reiniciada','bien');if(location.hash&&location.hash!=='#/'&&ruta().nombre!=='cliente'){S.ultimaInterna='#/';location.hash='#/';}}
