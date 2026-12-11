@@ -76,9 +76,23 @@ export default async function handler(req,res){
       const mensaje=typeof params.mensaje==='string'?params.mensaje.trim():'';
       if(!mensaje||mensaje.length>600)falla('Escribe un mensaje de hasta 600 caracteres.');
       // La llamada a la IA se hace fuera de la transacción; las reglas se aplican sobre el estado vigente.
-      const previo=await conSesion(sesion,s=>({salida:s}));
-      const turno=await interpretarTurno(previo,mensaje);
-      const salida=await conSesion(sesion,s=>{const r=atender(s,mensaje,turno);return {estado:r.estado,salida:{vista:vista(r.estado,rol),respuesta:r.respuesta}};});
+      // Cada mensaje trae su identificador: si llega dos veces (doble clic, reintento por lentitud) se procesa una sola vez y se devuelve el mismo resultado.
+      const idem=typeof params.idem==='string'&&/^[\w-]{8,64}$/.test(params.idem)?params.idem:null;
+      let salida=null;
+      for(let intento=0;intento<3&&!salida;intento++){
+        const previo=await conSesion(sesion,s=>({salida:{chat:s.chat.length,repetido:idem&&s.chatIdem?.[idem]?true:false}}));
+        if(previo.repetido){salida=await conSesion(sesion,s=>({salida:{vista:vista(s,rol),respuesta:s.chatIdem[idem],repetido:true}}));break;}
+        const antes=await conSesion(sesion,s=>({salida:s}));
+        const turno=await interpretarTurno(antes,mensaje);
+        // Si la negociación avanzó mientras la IA interpretaba (otro mensaje u otra pestaña), se interpreta de nuevo contra el estado vigente.
+        salida=await conSesion(sesion,s=>{
+          if(idem&&s.chatIdem?.[idem])return {salida:{vista:vista(s,rol),respuesta:s.chatIdem[idem],repetido:true}};
+          if(s.chat.length!==antes.chat.length&&intento<2)return {salida:null};
+          const r=atender(s,mensaje,turno);
+          if(idem){const m=r.estado.chatIdem||(r.estado.chatIdem={});m[idem]=r.respuesta;const k=Object.keys(m);if(k.length>40)delete m[k[0]];}
+          return {estado:r.estado,salida:{vista:vista(r.estado,rol),respuesta:r.respuesta}};});
+      }
+      if(!salida)falla('La conversación cambió mientras se procesaba tu mensaje. Vuelve a enviarlo.',409);
       return respuesta(res,200,{ok:true,...salida});
     }
     if(accion==='resumen_ia'){

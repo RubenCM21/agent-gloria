@@ -24,12 +24,19 @@ const rolVista=()=>ruta().nombre==='cliente'?'cliente':'ejecutivo';
 const quien=def=>def;
 
 // ---------- Servidor ----------
+// Cada solicitud lleva un número de orden: una respuesta más antigua que otra ya aplicada (por ejemplo una consulta periódica que tardó)
+// nunca pisa un estado más reciente, como un mensaje del chat que ya se había recibido.
+const nuevaSecuencia=()=>(S.seq=(S.seq||0)+1);
+const esVieja=d=>d?._seq!==undefined&&d._seq<(S.seqAplicada||0);
+const aplicada=d=>{if(d?._seq!==undefined)S.seqAplicada=Math.max(S.seqAplicada||0,d._seq);};
 async function pedir(cuerpo){
+  const mi=nuevaSecuencia();
   const control=new AbortController(),reloj=setTimeout(()=>control.abort(),45000);
   try{
     const r=await fetch(cuerpo?'/api/sie':`/api/sie?rol=${rolVista()}`,{method:cuerpo?'POST':'GET',cache:'no-store',signal:control.signal,
       headers:{'x-demo-session':sesion,...(cuerpo?{'content-type':'application/json'}:{})},body:cuerpo?JSON.stringify(cuerpo):undefined});
     const d=await r.json().catch(()=>({ok:false,error:`El servidor respondió ${r.status} sin datos.`}));
+    d._seq=mi;
     return d;
   }catch(e){return {ok:false,error:e.name==='AbortError'?'El servidor tardó demasiado. Vuelve a intentarlo.':'No hay conexión con el servidor.'};}
   finally{clearTimeout(reloj);}
@@ -53,6 +60,7 @@ function fijar(vista){resguardarChat(vista);fijarRef(vista);S.v=vista;}
 async function cargar(){
   const d=await pedir();
   if(!d.ok){el.main.innerHTML=`<div class="falla"><h1>No se pudo abrir el centro</h1><p>${esc(d.error)}</p><button class="boton" data-recargar>Reintentar</button></div>`;return;}
+  if(esVieja(d))return;aplicada(d);
   fijar(d.vista);pintar();marcarVivo();
 }
 // Si la respuesta vino con la vista de otro perfil, se vuelve a pedir la que corresponde a la pantalla.
@@ -95,7 +103,8 @@ async function sondear(){
   S.sondeando=true;
   try{
     const d=await pedir();
-    if(!d.ok||!d.vista||d.vista.soloCliente!==(rolVista()==='cliente'))return;
+    if(!d.ok||!d.vista||d.vista.soloCliente!==(rolVista()==='cliente')||esVieja(d))return;
+    aplicada(d);
     const nueva=d.vista;
     fijarRef(nueva);S.v.reloj=nueva.reloj;
     if(nueva.huella===S.v.huella){vivo(nueva);marcarVivo();return;}
@@ -145,8 +154,12 @@ async function conversar(texto){
   const mensaje=texto.trim();if(!mensaje||S.ocupado)return;
   ocupar(true);
   S.pendienteChat=mensaje;pintarChat();
+  // Si el envío falla, el reintento del mismo texto reutiliza el identificador: el servidor no lo procesa dos veces.
+  if(S.idemChat?.mensaje!==mensaje)S.idemChat={mensaje,id:uuid()};
   try{
-    const d=await pedir({accion:'chat',params:{mensaje},rol:rolVista()});
+    const d=await pedir({accion:'chat',params:{mensaje,idem:S.idemChat.id},rol:rolVista()});
+    if(d.ok)S.idemChat=null;
+    if(d.ok)aplicada(d);
     S.pendienteChat=null;
     if(!d.ok){avisar(d.error,'mal');pintarChat(mensaje);return;}
     S.ui.caso=null;

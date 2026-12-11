@@ -26,7 +26,7 @@ test('No pide confirmar el pedido hasta tener confirmados la entrega, el horario
   assert.ok(!/Lugar de entrega/.test(t1c)&&!/Horario de recepción/.test(t1c),'Lo ya confirmado no se vuelve a preguntar');
   const t1d=await x.dice('Sí');assert.match(t1d,/Precio/);
   const t2=await x.dice('Sí');
-  assert.match(t2,/¿(Registro el pedido ahora|Lo registro)\?/);
+  assert.match(t2,/¿Confirmas todas estas condiciones y autorizas que registre tu pedido\?/);
   assert.ok(!x.caso().pedido);
   const t3=await x.dice('Confirmo el pedido');
   assert.match(t3,/Registré tu pedido PED-001/);
@@ -118,7 +118,7 @@ test('Orden de preguntas: opción, horario, dirección, pago y precio, uno por v
   assert.match(await di('sí'),/Forma de pago/);
   assert.match(await di('ok'),/Precio/);
   assert.ok(!c().confirmado.precio);
-  assert.match(await di('de acuerdo'),/¿Registro el pedido ahora\?|¿Lo registro\?/);
+  assert.match(await di('de acuerdo'),/¿Confirmas todas estas condiciones y autorizas que registre tu pedido\?/);
   assert.deepEqual(c().confirmado,{ventana:true,direccion:true,pago:true,precio:true});
 });
 

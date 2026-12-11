@@ -4,11 +4,15 @@ import {nuevaSesion,automatizar} from '../lib/sie/orquestador.js';
 import {ejecutar} from '../lib/sie/motor.js';
 import {sumarDias} from '../lib/rules.js';
 import {tms} from '../lib/sie/tms_flota.js';
+import {confirmarFinalDelegado} from '../lib/sie/comercial.js';
 
 export function mundo(escenario='faltante'){
   const w={s:nuevaSesion(escenario)};
   w.d=n=>sumarDias(w.s.d0,n);
+  // En el producto, el cliente solo registra con su aceptación del resumen en el chat. Las pruebas que no pasan por el chat dejan esa constancia aparte.
+  const conConstancia=(accion,params,rol)=>{if(accion==='enviar_solicitud'&&rol==='cliente'){const c=w.s.casos.find(x=>x.id===params?.caso)||w.s.casos.at(-1);if(c?.cotizacion&&!c.pedido)confirmarFinalDelegado(w.s,c,'prueba (en lugar del chat)');}};
   w.hacer=(accion,params,rol)=>{
+    conConstancia(accion,params,rol);
     const r=ejecutar(w.s,{accion,params,rol});w.s=r.estado;
     assert.ok(r.ok,`${accion}: ${r.error}`);
     automatizar(w.s,{forzarPiso:true});   // en las pruebas el trabajo de piso ya terminó cuando se mira el resultado
