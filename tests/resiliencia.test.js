@@ -105,3 +105,12 @@ test('Con IA_PROVEEDOR_PRIMERO=groq se invierte el orden sin tocar código',()=>
   const r=await interpretar('hola asesor',{fecha_hoy:'2026-11-13'});
   assert.deepEqual(urls,['groq']);assert.equal(r.proveedor_ia,'groq');
 }));
+
+test('Estado de DeepSeek: conectado si responde, desconectado con el motivo si falta la clave, la rechazan o no hay conexión',async()=>{
+  const {reiniciarEstadoDeepseek}=await import('../api/health.js');
+  const consultar=async(vars,f)=>conEntorno(vars,async()=>{reiniciarEstadoDeepseek();globalThis.fetch=f;const res=resFalsa();await health({method:'GET',query:{solo:'deepseek'}},res);return res.cuerpo.deepseek;});
+  assert.deepEqual(await consultar({DEEPSEEK_API_KEY:'clave'},async()=>json({data:[]})),{ok:true});
+  assert.deepEqual(await consultar({DEEPSEEK_API_KEY:null},async()=>{throw new Error('no debe llamarse');}),{ok:false,motivo:'sin_clave'});
+  assert.equal((await consultar({DEEPSEEK_API_KEY:'mala'},async()=>json({},401))).motivo,'clave_rechazada');
+  assert.equal((await consultar({DEEPSEEK_API_KEY:'clave'},async()=>{throw new Error('red');})).motivo,'sin_conexion');
+});

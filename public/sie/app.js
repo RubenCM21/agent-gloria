@@ -168,6 +168,25 @@ function pintarBarra(){
     <div class="barra-pie"><span aria-hidden="true">🥛</span><strong>GLORIA</strong><small>Demo académica · datos sintéticos</small></div>`;
 }
 
+
+// Estado de la API de DeepSeek: se consulta al servidor (que prueba la conexión de verdad) al abrir y cada minuto.
+const IA={estado:'comprobando',motivo:''};
+const IA_TEXTO={sin_clave:'No hay clave configurada en el servidor.',clave_rechazada:'DeepSeek rechazó la clave.',sin_respuesta:'DeepSeek no respondió a tiempo.',sin_conexion:'El servidor no logra conectarse con DeepSeek.',error_http:'DeepSeek respondió con un error.'};
+function iaEstadoHtml(){
+  const ok=IA.estado==='conectado',cmp=IA.estado==='comprobando';
+  const txt=cmp?'Comprobando la API de DeepSeek…':ok?'Conectado a la API de DeepSeek':'Desconectado de la API de DeepSeek';
+  return `<span id="ia-estado" class="ia-estado ${ok?'ok':cmp?'cmp':'no'}" role="status" title="${esc(ok?'La API de DeepSeek responde con la clave configurada.':cmp?'Probando la conexión.':(IA_TEXTO[IA.motivo]||'Sin conexión.')+' El chat usa las reglas locales mientras tanto.')}"><i></i>${esc(txt)}</span>`;
+}
+async function revisarIA(){
+  try{
+    const r=await fetch('/api/health?solo=deepseek',{cache:'no-store'});const d=await r.json();
+    IA.estado=d?.deepseek?.ok?'conectado':'desconectado';IA.motivo=d?.deepseek?.motivo||'';
+  }catch{IA.estado='desconectado';IA.motivo='sin_conexion';}
+  const e=document.getElementById('ia-estado');if(e)e.outerHTML=iaEstadoHtml();
+}
+setInterval(revisarIA,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)revisarIA();});
+
 function pintarCabecera(){
   const v=S.v,cli=v.soloCliente,r=ruta();
   const nuevos=Math.max(0,v.chat.filter(m=>m.rol==='agente').length-S.vistosChat);
@@ -181,7 +200,7 @@ function pintarCabecera(){
       <button class="boton suave chico" data-avanzar="dia">+1 día</button>
       ${cli?'':`<button class="boton chico" data-evento="uno" ${v.reloj?.proximo?`title="Salta a ${fecha(v.reloj.proximo.fecha)} ${v.reloj.proximo.hora}: lo siguiente que ocurre"`:'disabled title="No hay nada programado"'}>${icono('jugar')}Próximo evento</button><button class="boton suave chico" data-evento="entrega" title="Corre evento por evento hasta que el último pedido confirmado queda entregado">Hasta la entrega</button><button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button><button class="boton suave chico" data-puntos title="Guardar el estado y volver a él después">Puntos${v.puntos?.length?` <small>${v.puntos.length}</small>`:''}</button>`}</div>
     <button class="boton boton-chat" data-chat="${S.chatAbierto?'cerrar':'abrir'}" aria-expanded="${S.chatAbierto}">${icono('chat')}<span>Chat<span class="largo"> del cliente</span></span>${nuevos&&!S.chatAbierto?`<b class="contador">${nuevos}</b>`:''}</button>
-    <div class="cab-sim"><span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
+    <div class="cab-sim">${cli?'':iaEstadoHtml()}<span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
     <button class="boton suave chico" data-reiniciar title="Borra la simulación de este navegador y empieza de cero">Reiniciar</button></div>`;
   void r;
 }
@@ -545,6 +564,7 @@ window.addEventListener('hashchange',async()=>{
 });
 
 if(ruta().nombre!=='cliente')S.ultimaInterna=location.hash||'#/';
+revisarIA();
 cargar().then(()=>{
   animar(S,()=>setTimeout(sondear,900));
   if(window.matchMedia(S.v?.soloCliente?'(min-width: 1180px)':'(min-width: 1500px)').matches){S.chatAbierto=true;pintarChat();pintarCabecera();}

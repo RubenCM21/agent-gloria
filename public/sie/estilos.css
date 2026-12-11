@@ -1242,3 +1242,10 @@ span.chip{cursor:default}
 .indicador span{font-size:12px;color:var(--gris)}.indicador strong{font:700 17px/1.2 inherit;font-variant-numeric:tabular-nums}
 .indicador.act,.indicador:hover{border-color:var(--s1);background:var(--azul-suave,#eef3fb)}
 .lista-simple li{margin:3px 0}
+
+/* Estado de la API de DeepSeek */
+.ia-estado{display:inline-flex;align-items:center;gap:7px;font:600 12px/1 inherit;padding:6px 10px;border-radius:999px;border:1px solid var(--borde-2);background:var(--nata);white-space:nowrap}
+.ia-estado i{width:9px;height:9px;border-radius:50%;background:#8a94a6;flex:none}
+.ia-estado.ok{color:#0b6b3a;border-color:#9fd8b8;background:#eefaf3}.ia-estado.ok i{background:#16a34a}
+.ia-estado.no{color:#9b1c1c;border-color:#f0b4b4;background:#fdf1f1}.ia-estado.no i{background:#dc2626}
+.ia-estado.cmp{color:var(--gris)}
