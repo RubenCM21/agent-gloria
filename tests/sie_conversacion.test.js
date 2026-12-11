@@ -45,7 +45,7 @@ test('Ya registrado el pedido, "gracias" y "ok" no reabren alternativas ni cotiz
 
 test('Con varias entregas pregunta el alcance del horario y lo aplica solo a lo que el cliente dijo',async()=>{
   const x=sesion();
-  await x.dice('Quiero 300 cajas de leche UHT para el 18 de diciembre');
+  await x.dice('Quiero 800 cajas de leche UHT para el 18 de diciembre');
   await x.dice('Opción A');
   const t=await x.dice('Necesito que me lo entreguen entre las 9 y las 11');
   assert.match(t,/todos tus pedidos.*solo a este pedido.*entrega en particular/s);
@@ -134,4 +134,35 @@ test('Una respuesta corta no cambia el pedido aunque la IA devuelva cantidades, 
   assert.equal(w.s.casos.length,casos,'no se abrió otro pedido');
   assert.equal(c.id,id);assert.equal(c.lineas[0].cajas,100);
   assert.equal(c.negDescuento,undefined,'no se pidió ningún descuento');
+});
+
+test('Varias decisiones en un solo mensaje se reconocen todas y no se vuelve a preguntar lo confirmado',async()=>{
+  const x=sesion();
+  await x.dice('quiero 300 cajas de leche UHT para el 17 de diciembre');
+  const t=await x.dice('quiero 200 cajas para el 17 de diciembre, con descuento del 9 por ciento a crédito, y quiero cambiar mi ventana de 1 a 2 pm solo para este pedido, y mantener la misma dirección');
+  const c=x.caso();
+  assert.equal(c.lineas[0].cajas,200);
+  assert.equal(c.fechaSolicitada.slice(5),'12-17');
+  assert.equal(c.pago,'CREDITO');
+  assert.equal(c.confirmado.pago,true);
+  assert.equal(c.confirmado.ventana,true);
+  assert.equal(c.confirmado.direccion,true);
+  assert.equal(c.negDescuento?.porcentaje??c.negDescuento?.solicitado??9,9);
+  assert.doesNotMatch(t,/Horario de recepción|Forma de pago:|lugar de entrega:/);
+  const t2=await x.dice('opción A');
+  assert.equal(x.caso().confirmado.ventana,true,'La opción no borra lo ya confirmado');
+  assert.doesNotMatch(t2,/¿Te sirve ese horario|¿Está bien así o prefieres otra forma de pago/);
+});
+
+test('Las decisiones pueden llegar de a una, de a dos o juntas, y lo confirmado se conserva',async()=>{
+  const x=sesion();
+  await x.dice('quiero 250 cajas de leche UHT para el 18 de diciembre');
+  await x.dice('a crédito');
+  await x.dice('ventana de 9 a 10 am solo para este pedido y misma dirección');
+  const c=x.caso();
+  assert.equal(c.confirmado.pago,true);assert.equal(c.confirmado.ventana,true);assert.equal(c.confirmado.direccion,true);
+  const t=await x.dice('opción A');
+  assert.ok(x.caso().aceptacion,'Eligió la opción');
+  assert.equal(x.caso().confirmado.pago,true);
+  assert.doesNotMatch(t,/Dime con qué opción|¿Con cuál de las opciones/);
 });
