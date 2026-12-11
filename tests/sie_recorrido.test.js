@@ -40,7 +40,7 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   assert.equal(c.cotizacion.lineas[0].margen,18.48);
   assert.deepEqual([c.cotizacion.subtotal,c.cotizacion.igv,c.cotizacion.total],[16560,2980.8,19540.8]);
   assert.deepEqual(c.opciones.map(o=>o.tipo),['PARCIAL','COMPLETA_DESPUES','SOLO_STOCK']);
-  assert.deepEqual(c.opciones[0].entregas.map(e=>[e.fecha,e.lineas[0].cajas]),[[w.d(3),200],[w.d(11),100]]);
+  assert.deepEqual(c.opciones[0].entregas.map(e=>[e.fecha,e.lineas[0].cajas]),[[w.d(3),200],[w.d(6),100]]);
   // Planeamiento valida por regla: cada alternativa trae las verificaciones que la sostienen y no hay decisión de PROMESA.
   assert.ok(c.opciones.every(o=>o.aprobada&&o.verificaciones.length&&o.verificaciones.every(v=>v.ok)));
   assert.equal(w.pendiente('PROMESA'),undefined);
@@ -56,7 +56,7 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   r=w.hacer('pagar_abono',{caso:w.caso().id,monto:2000},'cliente');
   assert.equal(r.resultado.codigo,'ACEPTADA',r.resultado.causa);
   c=w.caso();
-  assert.deepEqual(c.entregas.map(e=>[e.n,e.fecha,e.lineas[0].cajas]),[[1,w.d(3),200],[2,w.d(11),100]]);
+  assert.deepEqual(c.entregas.map(e=>[e.n,e.fecha,e.lineas[0].cajas]),[[1,w.d(3),200],[2,w.d(6),100]]);
   const repetida=w.hacer('enviar_solicitud',{},'cliente');
   assert.match(repetida.resultado.causa,/ya existe/);
 
@@ -108,18 +108,16 @@ test('Recorrido 300/200 completo con las cifras del documento',()=>{
   w.decidir('PAGO','PAGAR_RECIBIDO','Se paga solo lo recibido');
   compra=w.s.compras[0];
   assert.deepEqual([compra.factura.estado,compra.factura.base],['APROBADA',4600]);
-  // La inspección del UHT tarda 7 días: los resultados llegan el D+9 y recién entonces Calidad libera el lote; la entrega 2 se prepara sola.
-  w.hasta(w.d(9));
-  assert.equal(w.lote('LT-UHT-1217').estado,'LIBERADO','Cumplidos los 7 días el lote sale de cuarentena sin que nadie lo apruebe');
-  w.hasta(w.d(10));
+  // La inspección del UHT tarda 2 días: los resultados llegan el D+4 y Calidad libera el lote sola; la entrega 2 se prepara sola.
+  assert.equal(w.lote('LT-UHT-1217').estado,'LIBERADO','Cumplidos los 2 días el lote sale de cuarentena sin que nadie lo apruebe');
   assert.equal(w.entrega(2).estado,'GUIA');
 
-  // D+11: segunda entrega.
+  // D+6: segunda entrega.
   w.salida(2);
   assert.equal(w.entrega(2).guia.kg,1300);
   w.hasta(w.d(12));
   const f2=w.s.cxc.find(f=>f.entrega===2);
-  assert.deepEqual([f2.subtotal,f2.igv,f2.total,f2.vence],[5520,993.6,6513.6,w.d(41)]);
+  assert.deepEqual([f2.subtotal,f2.igv,f2.total,f2.vence],[5520,993.6,6513.6,w.d(36)]);
 
   const m2=cumplimiento(w.s,w.caso());
   assert.deepEqual(m2.original.partes.map(p=>p.estado),['CUMPLIDA','CUMPLIDA']);

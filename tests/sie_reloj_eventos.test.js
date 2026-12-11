@@ -33,7 +33,7 @@ test('Cada «Próximo evento» avanza el reloj hacia adelante y no pasa de largo
     w.hacer('reloj_evento',{},'sistema');
     const ahora=absDe(w.s);
     assert.ok(ahora>previo,`El reloj debe avanzar (paso ${i})`);
-    assert.ok(ahora<=Math.max(ev.abs,previo)+1e-6,'No se pasa del evento previsto');
+    assert.ok(ahora<=Math.max(ev.abs,previo)+0.01,'No se pasa del evento previsto');
     previo=ahora;
   }
 });

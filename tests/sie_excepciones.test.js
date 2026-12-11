@@ -99,7 +99,7 @@ test('Falla correctiva: Planeamiento refuerza la producción solo, la promesa no
   assert.deepEqual([ot.estado,ot.fecha,ot.horas],['PROGRAMADA',w.d(2),3],'La orden correctiva se abre y programa sola');
   const c=w.caso();
   assert.equal(c.cambios.filter(x=>x.estado==='POR_CLIENTE').length,0,'Un problema interno no se le avisa al cliente');
-  assert.equal(c.entregas[1].fecha,w.d(11),'La promesa se sostiene');
+  assert.equal(c.entregas[1].fecha,w.d(6),'La promesa se sostiene');
   assert.equal(w.pendiente('RESOLVER_CAMBIO'),undefined,'Nadie tiene que resolver nada');
   assert.ok(w.s.contingencias.length>0,'Proteger lo ya confirmado dejó un gasto (horas adicionales de la propia orden)');
   assert.ok(w.s.contingencias.every(g=>g.estado==='POR_PAGAR'&&g.total>g.base));

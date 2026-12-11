@@ -30,7 +30,7 @@ function lotes(w,n,{prefijo='T',producto='PRD-001',maquinas=['M05']}={}){
   return ids;
 }
 const cuenta=(w,ids,f)=>ids.filter(id=>f(w.lote(id))).length;
-const evalMin=7*MIN_DIA;                                   // evaluación normal del UHT
+const evalMin=2*MIN_DIA;                                   // evaluación normal del UHT
 // Cota de ±3 desviaciones estándar para una proporción p sobre n sorteos.
 const cota=(n,p)=>{const m=n*p,d=3*Math.sqrt(n*p*(1-p));return [Math.max(0,Math.floor(m-d)),Math.ceil(m+d)];};
 const dentro=(x,[a,b],msg)=>assert.ok(x>=a&&x<=b,`${msg}: ${x} fuera de [${a}, ${b}]`);

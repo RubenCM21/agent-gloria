@@ -59,7 +59,7 @@ test('Con varias entregas pregunta el alcance del horario y lo aplica solo a lo 
 
 test('Pedido sobre la línea: primero se abona a la deuda y solo queda el crédito pendiente',async()=>{
   const x=sesion();
-  for(const m of ['Quiero 300 cajas de leche UHT para el 18 de diciembre','Opción A','A crédito','Sí, todo bien'])await x.dice(m);
+  for(const m of ['Quiero 300 cajas de leche UHT para el 18 de diciembre','Opción A','Sí','Sí','A crédito','Sí, todo bien'])await x.dice(m);
   const t=await x.dice('Confirmo el pedido');
   assert.match(t,/abonar S\/ 3,240\.00/);
   assert.ok(!x.caso().pedido,'No se registra el pedido sin el abono');
@@ -105,4 +105,33 @@ test('Si el cliente rechaza las fechas, el agente no dice que no: pregunta qué 
   assert.ok(!/no (puedo|se puede)/i.test(t));
   const t2=await x.dice('Mejor el 19 de diciembre');
   assert.match(t2,/Cambié la fecha solicitada al sáb 19 dic/);
+});
+
+test('Orden de preguntas: opción, horario, dirección, pago y precio, uno por vez; «todo bien» no confirma lo que no se preguntó',async()=>{
+  const w=mundo();
+  const di=async m=>{const tu=await interpretarTurno(w.s,m);const r=atender(w.s,m,tu);w.s=r.estado;return r.respuesta.texto;};
+  const c=()=>w.s.casos.at(-1);
+  await di('quiero 100 cajas de leche entera para el '+w.d(3).slice(8)+' de diciembre');
+  assert.deepEqual(c().pregunta,['opcion']);
+  assert.match(await di('sí, me sirve'),/Horario de recepción/);
+  assert.match(await di('todo bien'),/Lugar de entrega/,'«todo bien» solo confirma el horario');
+  assert.match(await di('sí'),/Forma de pago/);
+  assert.match(await di('ok'),/Precio/);
+  assert.ok(!c().confirmado.precio);
+  assert.match(await di('de acuerdo'),/¿Registro el pedido ahora\?|¿Lo registro\?/);
+  assert.deepEqual(c().confirmado,{ventana:true,direccion:true,pago:true,precio:true});
+});
+
+test('Una respuesta corta no cambia el pedido aunque la IA devuelva cantidades, fechas u horas del contexto',async()=>{
+  const w=mundo();
+  const di=async(m,extra={})=>{const tu={...await interpretarTurno(w.s,m),...extra};const r=atender(w.s,m,tu);w.s=r.estado;return r.respuesta.texto;};
+  await di('quiero 100 cajas de leche entera para el '+w.d(3).slice(8)+' de diciembre');
+  const id=w.s.casos.at(-1).id,casos=w.s.casos.length;
+  const fantasma={lineas_sugeridas:[{id:'PRD-001',cantidad:700}],cantidad:700,producto:'PRD-001',fecha_deseada:w.d(9),ventana_desde:'14:00',ventana_hasta:'17:00',descuento_pct:8};
+  assert.match(await di('sí, me sirve',fantasma),/Horario de recepción/);
+  assert.match(await di('sí',fantasma),/Lugar de entrega/);
+  const c=w.s.casos.at(-1);
+  assert.equal(w.s.casos.length,casos,'no se abrió otro pedido');
+  assert.equal(c.id,id);assert.equal(c.lineas[0].cajas,100);
+  assert.equal(c.negDescuento,undefined,'no se pidió ningún descuento');
 });

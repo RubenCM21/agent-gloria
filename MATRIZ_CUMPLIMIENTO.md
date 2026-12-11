@@ -63,7 +63,7 @@ Resultado de la última corrida: `npm test` → 345 pruebas, 0 fallas; `npm run 
 5. **A0 sin bandeja de salida persistente.** Cubre duplicados y caída, no pérdida de eventos.
 6. **VRP, muestreo detallado de calidad y personal de producción** no están modelados.
 7. **Ventas simuladas de fondo** desactivadas por defecto.
-8. **Tiempos de calidad.** La liberación tarda 7, 14 y 1 día (UHT, evaporada, fresca), según el último mensaje del equipo (refrigerados 24–72 h, UHT 5–7 días, evaporada 7–14 días). La especificación maestra dice 15 días para evaporada; se usó el extremo de 14 y queda anotado. Las pruebas del recorrido 300/200 se movieron a las nuevas fechas.
+8. **Tiempos de calidad.** La liberación tarda 2, 2 y 1 día (UHT, evaporada, fresca; máximo 2 días después de producir, por indicación del equipo), según el último mensaje del equipo (refrigerados 24–72 h, UHT 5–7 días, evaporada 7–14 días). La especificación maestra dice 15 días para evaporada; se usó el extremo de 14 y queda anotado. Las pruebas del recorrido 300/200 se movieron a las nuevas fechas.
 9. **Pruebas contra Supabase real** no se corrieron desde el entorno de desarrollo (sin acceso); se verificó el despliegue y `/api/health`.
 
 ## A5 Transporte (TMS)

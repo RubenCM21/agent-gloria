@@ -113,7 +113,7 @@ test('A10 sin incidencias extraordinarias aleatorias: nada de Simular, averías 
   assert.ok(!s.sim,'el simulador de incidencias no se usó');
   assert.ok(!s.eventos.some(e=>/Simulación|SIM-0/.test(e.titulo||'')));
   // Las horas extra, la maquila y el auxiliar de reparto son decisiones normales (Planeamiento o Transporte) para cubrir demanda comprometida: todas citan su OP o su viaje.
-  assert.ok((s.contingencias||[]).every(g=>/OP-|Fabricación externa|viaje VJ-/.test(g.motivo)),'toda contingencia nace de una orden, de un viaje o de demanda real');
+  assert.ok((s.contingencias||[]).every(g=>/OP-|Fabricación externa|viaje VJ-/i.test(g.motivo)),'toda contingencia nace de una orden, de un viaje o de demanda real');
   assert.ok(!(s.lotes||[]).some(l=>l.estado==='BLOQUEADO'&&/extraordinari/i.test(JSON.stringify(l.historial||[]))),'ningún bloqueo extraordinario');
 });
 

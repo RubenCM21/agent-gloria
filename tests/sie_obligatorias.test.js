@@ -272,7 +272,7 @@ test('O20. Rechazo de una reasignación que perjudica a otro pedido: el donante 
   const antes=JSON.stringify(activas(w,don).filter(r=>r.lote).map(r=>[r.cajas,r.lote]));
   bloqueoDirecto(w.s);w.hasta(w.d(1));
   const A=apsEstado(w.s);assert.equal(A.reasignaciones.length,0);
-  assert.ok(A.decisiones.some(d=>d.tipo==='REASIGNACION_NO_FACTIBLE'&&/no es posterior/.test(d.detalle)),'Queda la causa del rechazo');
+  assert.ok(A.decisiones.some(d=>d.tipo==='REASIGNACION_NO_FACTIBLE'&&/no es posterior|no estará disponible a tiempo/.test(d.detalle)),'Queda la causa del rechazo');
   assert.equal(JSON.stringify(activas(w,don).filter(r=>r.lote).map(r=>[r.cajas,r.lote])),antes,'El otro pedido conserva su stock');
   assert.equal(activas(w,don).reduce((t,r)=>t+r.cajas,0),240,'y todas sus cajas');
   assert.ok(activas(w,ben).every(r=>r.plan&&r.plan!=='OP-UHT-1217'),'El pedido afectado se cubre con una OP nueva');
