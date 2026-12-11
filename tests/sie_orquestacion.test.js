@@ -31,7 +31,7 @@ test('Hay seis agentes, dos módulos especializados, el orquestador y cinco cont
 
 test('Todo lo que el sistema pide a una persona es un control o una atención declarada',()=>{
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   w.decidir('DESCUENTO','APROBAR');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('enviar_solicitud',{},'cliente');

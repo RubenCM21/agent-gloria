@@ -17,15 +17,18 @@ with sync_playwright() as p:
     pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.on('console',lambda m: errs.append('console:'+m.text) if m.type=='error' else None)
     pg.goto('http://localhost:3111/#/'); pg.wait_for_timeout(1200)
-    api(pg,'nuevo_pedido',{'lineas':[{'producto':'PRD-001','cajas':300}],'fecha':'2026-12-18','descuento':8,'pago':'CREDITO'},'cliente')
-    ap=[a for a in ver(pg)['aprobaciones'] if a['tipo']=='DESCUENTO'][0]
-    api(pg,'decidir',{'aprobacion':ap['id'],'decision':'APROBAR','motivo':'Volumen y potencial'},ap['rol'])
+    hoy=ver(pg)['hoy']
+    import datetime
+    f=(datetime.date.fromisoformat(hoy)+datetime.timedelta(days=5))
+    while f.weekday()>=5: f+=datetime.timedelta(days=1)
+    api(pg,'nuevo_pedido',{'lineas':[{'producto':'PRD-001','cajas':300}],'fecha':f.isoformat(),'descuento':3,'pago':'CREDITO'},'ejecutivo')
+    aps=[a for a in ver(pg)['aprobaciones'] if a['tipo']=='DESCUENTO' and a['estado']=='PENDIENTE']
+    if aps: api(pg,'decidir',{'aprobacion':aps[0]['id'],'decision':'APROBAR','motivo':'Volumen y potencial'},aps[0]['rol'])
     api(pg,'aceptar_alternativa',{'opcion':'A'},'cliente')
-    api(pg,'cobrar',{'factura':'F001-000090','monto':2000,'referencia':'OP-ABONO-1'},'tesoreria')
     api(pg,'enviar_solicitud',{},'cliente')
-    api(pg,'avanzar',{'hasta':'2026-12-17'},'sistema')
-    ap=[a for a in ver(pg)['aprobaciones'] if a['tipo']=='LOTE' and a['ref']=='LT-UHT-1113'][0]
-    api(pg,'decidir',{'aprobacion':ap['id'],'decision':'LIBERAR','motivo':'Resultados conformes'},ap['rol'])
+    api(pg,'avanzar',{'hasta':(f-datetime.timedelta(days=1)).isoformat()},'sistema')
+    for ap in [a for a in ver(pg)['aprobaciones'] if a['tipo']=='LOTE' and a['estado']=='PENDIENTE'][:1]:
+        api(pg,'decidir',{'aprobacion':ap['id'],'decision':'LIBERAR','motivo':'Resultados conformes'},ap['rol'])
     pg.goto('http://localhost:3111/#/agente/A4'); pg.wait_for_timeout(3500)
     pg.screenshot(path='/tmp/shots/b_a4_general.png')
     # clic en el centro de una paleta: usar el pick por coordenadas probando una rejilla
@@ -37,17 +40,19 @@ with sync_playwright() as p:
         if sel:break
     print('seleccion en',sel)
     pg.wait_for_timeout(300); pg.screenshot(path='/tmp/shots/b_a4_ficha.png')
-    for tab in ['inv','mov','sal']:
+    for tab in ['inv','ops','cal']:
         pg.click(f'[data-tab="a4:{tab}"]'); pg.wait_for_timeout(500); pg.screenshot(path=f'/tmp/shots/b_a4_{tab}.png')
     # transporte
-    api(pg,'avanzar',{'hasta':'2026-12-18'},'sistema')
-    for _ in range(80):
+    api(pg,'reloj_hasta',{'fecha':f.isoformat(),'hora':'10:30'},'sistema')
+    for _ in range(10):
         if ver(pg)['viajes']: break
         pg.wait_for_timeout(3000)
     pg.goto('http://localhost:3111/#/agente/A5'); pg.wait_for_timeout(2500)
-    pg.click('[data-v]'); pg.wait_for_timeout(6000)
+    
+    if pg.query_selector('[data-a5-ver]'): pg.click('[data-a5-ver]')
+    pg.wait_for_timeout(6000)
     pg.screenshot(path='/tmp/shots/b_a5_sigue.png')
-    for tab in ['viajes','flota','rutas']:
+    for tab in ['torre','flota','viajes']:
         pg.click(f'[data-tab="a5:{tab}"]'); pg.wait_for_timeout(500); pg.screenshot(path=f'/tmp/shots/b_a5_{tab}.png')
     print('ERRS',errs[:6])
     b.close()

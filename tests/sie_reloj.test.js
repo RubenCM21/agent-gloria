@@ -6,7 +6,7 @@ import {vista} from '../lib/sie/vista.js';
 
 test('Volver a un punto deja el estado exactamente como estaba y descarta lo posterior',()=>{
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   w.hacer('punto_guardar',{nombre:'Antes de aceptar'},'sistema');
   const id=w.s.puntos[0].id,hoy=w.s.hoy,casos=w.s.casos.length;
   w.hacer('decidir',{aprobacion:w.pendiente('DESCUENTO').id,decision:'APROBAR',motivo:'Volumen y potencial'},'jefatura');

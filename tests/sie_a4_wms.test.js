@@ -209,7 +209,7 @@ test('Pausa y aceleración: en pausa no avanza nada; al reanudar no se salta el 
 
 test('Persistencia: ubicaciones, tareas, agenda y secuencia de sorteos sobreviven a guardar y recargar, y el futuro es idéntico',()=>{
   const a=mundo('normal');
-  a.hacer('nuevo_pedido',PEDIDO_300(a),'cliente');a.decidir('DESCUENTO','APROBAR','Volumen');a.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
+  a.hacer('nuevo_pedido',PEDIDO_300(a),'ejecutivo');a.decidir('DESCUENTO','APROBAR','Volumen');a.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   const ids=lotes(a,60,{prefijo:'S'});
   avanzarReloj(a.s,evalMin-60);
   const copia=JSON.parse(JSON.stringify(a.s)),b={s:copia};
@@ -271,7 +271,7 @@ test('Diferencia mayor que la tolerancia: no se ajusta sola; hasta 2 cajas sí y
 // ---------- 7. Incidencias ----------
 function preparar(){
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');w.decidir('DESCUENTO','APROBAR','Volumen y potencial comercial');w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');w.decidir('DESCUENTO','APROBAR','Volumen y potencial comercial');w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   const f=w.s.facturas?.[0];if(f)w.hacer('cobrar',{factura:f.id},'tesoreria');
   w.hastaHora(w.d(2),'15:00');
   return w;

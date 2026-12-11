@@ -131,13 +131,43 @@ test('Jefatura rechaza: queda el descuento del ejecutivo o el máximo si es meno
   assert.equal(w.caso().cotizacion.descuento,5);assert.equal(w.pendiente('DESCUENTO'),undefined);
 });
 
-test('Cliente que pide más de lo permitido recibe una contraoferta válida: nunca se aplica más del máximo calculado',()=>{
+test('Por el chat el agente no decide descuentos: calcula el tope y responde una persona dentro de su rango, con justificación',()=>{
   const w=mundo('normal');
   w.hacer('nuevo_pedido',{lineas:UHT(20),fecha:w.d(3),descuento:9,pago:'CONTADO'},'cliente');
-  const q=w.caso().cotizacion;
-  assert.ok(q.contraoferta);assert.equal(q.solicitado,9);
-  assert.equal(q.descuento,q.evaluacion.maximoPermitido);
-  assert.equal(!!w.pendiente('DESCUENTO'),q.descuento>5,'Hasta el límite del ejecutivo no se deriva; por encima decide Jefatura');
+  let q=w.caso().cotizacion;
+  assert.equal(q.descuento,0,'la cotización queda sin descuento hasta que una persona responde');
+  const a=w.pendiente('DESCUENTO_OFERTA');assert.ok(a);
+  const n=w.caso().negDescuento,max=n.maximo;
+  assert.equal(a.rol,max>5?'jefatura':'ejecutivo','responde Jefatura solo si el máximo calculado pasa de 5 %');
+  // Fuera de rango o sin justificación se rechaza.
+  w.falla('decidir',{aprobacion:a.id,decision:'OFRECER',motivo:'Ok',porcentaje:n.rango.max},a.rol,/motivo/i);
+  w.falla('decidir',{aprobacion:a.id,decision:'OFRECER',motivo:'Justificación suficiente',porcentaje:n.rango.max+0.5},a.rol,/rango/i);
+  w.falla('decidir',{aprobacion:a.id,decision:'OFRECER',motivo:'Justificación suficiente',porcentaje:n.rango.min+0.25},a.rol,/0.5/);
+  w.decidir('DESCUENTO_OFERTA','OFRECER','Por tu volumen del mes te doy este porcentaje.',{porcentaje:n.rango.max});
+  q=w.caso().cotizacion;
+  assert.equal(q.descuento,n.rango.max);assert.equal(w.caso().negDescuento.estado,'OFERTADO');
+  assert.equal(w.caso().negDescuento.oferta.justificacion,'Por tu volumen del mes te doy este porcentaje.');
+  assert.ok(q.descuento<=max);
+  // El cliente pide más: nueva ronda; al aceptar queda confirmado.
+  w.hacer('pedir_descuento',{caso:w.caso().id,porcentaje:9.5},'cliente');
+  assert.equal(w.caso().negDescuento.ronda,2);assert.ok(w.pendiente('DESCUENTO_OFERTA'));
+});
+
+test('Con un máximo de 5 % o menos responde el ejecutivo aunque el cliente pida más; con más de 5 % responde Jefatura aunque pida menos',()=>{
+  const w=mundo('normal');
+  w.s.clientes.push({...w.s.clientes[0],id:'CLI-NUEVO',historial:[]});
+  w.hacer('nuevo_pedido',{cliente:'CLI-NUEVO',lineas:UHT(20),fecha:w.d(3),descuento:0,pago:'CONTADO',canal:'Chat'},'cliente');
+  assert.equal(w.pendiente('DESCUENTO_OFERTA'),undefined,'sin pedido de descuento no se consulta a nadie');
+  w.hacer('pedir_descuento',{caso:w.caso().id,porcentaje:10},'cliente');
+  let n=w.caso().negDescuento;
+  assert.ok(n.maximo<=5);assert.equal(n.rol,'ejecutivo');assert.equal(n.rango.min,0);assert.ok(n.rango.max<=5);
+  w.hacer('nuevo_pedido',{lineas:UHT(300),fecha:w.d(3),descuento:0,pago:'CONTADO'},'cliente');
+  w.hacer('pedir_descuento',{caso:w.caso().id,porcentaje:3},'cliente');
+  n=w.caso().negDescuento;
+  assert.ok(n.maximo>5);assert.equal(n.rol,'jefatura','más de 5 % de máximo: responde Jefatura aunque el cliente pida 3 %');
+  assert.equal(n.rango.min,5.5);
+  w.hacer('pedir_descuento',{caso:w.caso().id},'cliente');
+  assert.equal(w.caso().negDescuento.pedido,null,'solo dijo que quiere descuento: igual se calcula y se pasa a la persona');assert.equal(w.caso().negDescuento.rol,'jefatura');
 });
 
 test('Cambiar cantidades recalcula; la autorización vigente se conserva si el máximo calculado la sigue cubriendo',()=>{

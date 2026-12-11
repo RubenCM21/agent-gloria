@@ -11,7 +11,7 @@ import {REEMPLAZO,MANT_CFG,EXTERNOS} from '../lib/sie/planta_cfg.js';
 
 const pedido300=()=>{
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   w.decidir('DESCUENTO','APROBAR');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   let r=w.hacer('enviar_solicitud',{},'cliente');

@@ -18,7 +18,7 @@ const invariantes=w=>{
   return v;
 };
 const llevarAD4=w=>{
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   w.decidir('DESCUENTO','APROBAR','Volumen y potencial comercial');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('cobrar',{factura:'F001-000090',monto:2000,referencia:'OP-ABONO-1'},'tesoreria');

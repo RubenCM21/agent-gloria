@@ -46,7 +46,7 @@ test('La vista interna ve todos los documentos; el cliente solo los suyos y sin 
 
 test('Una compra recibida con diferencia y su factura quedan documentadas',()=>{
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   w.hasta(w.d(5));
   const d=documentos(w.s);
   assert.ok(d.some(x=>x.tipo==='Orden de compra'),'Hay órdenes de compra');

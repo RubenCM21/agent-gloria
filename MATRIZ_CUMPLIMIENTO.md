@@ -104,3 +104,5 @@ Resultado de la última corrida: `npm test` → 345 pruebas, 0 fallas; `npm run 
 - Con muchas incidencias simultáneas, el replaneamiento (`balanceMateriales`/`capacidad`) es lento (varios segundos por avance de horas); el estado crece (la bitácora `eventos` no tiene tope; ≈5 MB tras 30 días simulados).
 - La calibración de la demanda (5 solicitudes/día hábil, 80/15/5) es una referencia del curso, no un dato de Gloria.
 - `tests/ui/wms_tms_navegador.py` y `tests/ui/proceso_wms_navegador.py` siguen desactualizados.
+
+`tests/sie_escenario.test.js` cubre el escenario fijo: fotos vigentes para los 7 días, mismos datos con fechas corridas, nada se entrega hoy, almacenes a más de la mitad, los 5 camiones con viaje, ninguna tarea humana de los clientes automáticos y que adelantar el reloj no cambia el día real del escenario.

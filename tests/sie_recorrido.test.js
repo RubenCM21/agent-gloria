@@ -33,7 +33,7 @@ test('La capacidad también depende de los materiales: la orden de D+7 solo tien
 
 test('Recorrido 300/200 completo con las cifras del documento',()=>{
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   let c=w.caso();
   assert.equal(c.cotizacion.estado,'EN_APROBACION');
   assert.equal(c.cotizacion.lineas[0].neto,55.2);

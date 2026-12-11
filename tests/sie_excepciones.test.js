@@ -18,7 +18,7 @@ import {tms} from '../lib/sie/tms_flota.js';
 
 function confirmar300(){
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   w.decidir('DESCUENTO','APROBAR');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   let r=w.hacer('enviar_solicitud',{},'cliente');
@@ -46,12 +46,13 @@ test('Fechas: no se acepta el mismo día, el domingo ni un feriado',()=>{
   assert.ok(w.s.eventos.some(e=>e.nivel==='bloquea'),'Queda constancia del bloqueo');
 });
 
-test('Descuento: el cliente recibe contraoferta, el ejecutivo no puede pasar el máximo calculado y cada rol tiene su permiso',()=>{
+test('Descuento: el agente no lo decide (responde una persona dentro del máximo) y cada rol tiene su permiso',()=>{
   const w=mundo('normal');
   const r=w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:20}],fecha:w.d(3),descuento:15},'cliente');
-  assert.match(r.resultado.aviso,/puedo ofrecerte/);
+  assert.equal(r.resultado.aviso,null);
   const q=w.caso().cotizacion;
-  assert.ok(q.contraoferta&&q.solicitado===15&&q.descuento<=q.evaluacion.maximoPermitido,'Se ofrece el máximo permitido, nunca más');
+  assert.equal(q.descuento,0,'El agente no aplica ningún descuento por su cuenta');
+  const a=w.pendiente('DESCUENTO_OFERTA');assert.ok(a);assert.ok(w.caso().negDescuento.maximo<=q.evaluacion.maximoPermitido+1e-9);
   w.falla('recotizar',{descuento:12},'ejecutivo',/fuera de política/);
   w.falla('facturar',{entrega:1},'ejecutivo',/no puede/);
   w.falla('decidir_lote',{lote:'LT-UHT-1113',decision:'LIBERAR'},'calidad',/desconocida/);   // Calidad decide sola: ya no existe una acción manual
@@ -237,7 +238,7 @@ test('Atención personal: reclamo, plazo especial y anulación tienen responsabl
 
 test('Contraoferta de descuento: el motivo es opcional y queda registrado',()=>{
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   const a=w.pendiente('DESCUENTO');
   w.hacer('decidir',{aprobacion:a.id,decision:'APROBAR',motivo:''},'jefatura');
   assert.equal(w.s.aprobaciones.find(x=>x.id===a.id).decision.motivo,'Sin motivo adicional');
@@ -343,7 +344,7 @@ test('Crédito excedido sin deuda previa: se pide anticipo del exceso y el caso 
 
 test('Crédito: el exceso se abona antes del pedido, sin decisión de Créditos, y entonces el pedido se confirma',()=>{
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   w.decidir('DESCUENTO','APROBAR');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   let r=w.hacer('enviar_solicitud',{},'cliente');

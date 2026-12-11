@@ -19,6 +19,12 @@ test('No pide confirmar el pedido hasta tener confirmados la entrega, el horario
   const t1=await x.dice('Sí');
   assert.ok(!x.caso().pedido,'Aceptar la entrega no registra el pedido');
   assert.ok(!/¿Registro el pedido/.test(t1),'Todavía faltan cosas por confirmar');
+  assert.match(t1,/Horario de recepción/);
+  const t1b=await x.dice('Sí');assert.match(t1b,/Lugar de entrega/,'Después del horario pregunta la dirección');
+  assert.deepEqual(Object.keys(x.caso().confirmado).sort(),['ventana'],'Lo confirmado queda anotado');
+  const t1c=await x.dice('Sí, es correcta');assert.match(t1c,/Forma de pago/);
+  assert.ok(!/Lugar de entrega/.test(t1c)&&!/Horario de recepción/.test(t1c),'Lo ya confirmado no se vuelve a preguntar');
+  const t1d=await x.dice('Sí');assert.match(t1d,/Precio/);
   const t2=await x.dice('Sí');
   assert.match(t2,/¿(Registro el pedido ahora|Lo registro)\?/);
   assert.ok(!x.caso().pedido);
@@ -29,7 +35,7 @@ test('No pide confirmar el pedido hasta tener confirmados la entrega, el horario
 
 test('Ya registrado el pedido, "gracias" y "ok" no reabren alternativas ni cotización',async()=>{
   const x=sesion();
-  for(const m of ['Quiero 200 cajas de leche UHT para el 18 de diciembre','Sí','Sí','Confirmo el pedido'])await x.dice(m);
+  for(const m of ['Quiero 200 cajas de leche UHT para el 18 de diciembre','Sí','Sí, todo bien','Confirmo el pedido'])await x.dice(m);
   for(const m of ['gracias','ok','listo']){
     const t=await x.dice(m);
     assert.ok(!/alternativ|cotizaci|¿Cuál prefieres|¿Te sirve/i.test(t),`"${m}" no debe volver a ofrecer: ${t}`);
@@ -53,7 +59,7 @@ test('Con varias entregas pregunta el alcance del horario y lo aplica solo a lo 
 
 test('Pedido sobre la línea: primero se abona a la deuda y solo queda el crédito pendiente',async()=>{
   const x=sesion();
-  for(const m of ['Quiero 300 cajas de leche UHT para el 18 de diciembre','Opción A','A crédito','Sí'])await x.dice(m);
+  for(const m of ['Quiero 300 cajas de leche UHT para el 18 de diciembre','Opción A','A crédito','Sí, todo bien'])await x.dice(m);
   const t=await x.dice('Confirmo el pedido');
   assert.match(t,/abonar S\/ 3,240\.00/);
   assert.ok(!x.caso().pedido,'No se registra el pedido sin el abono');
@@ -77,4 +83,26 @@ test('Si el cliente rechaza la nueva fecha, A1 propone sola la siguiente sin pas
   assert.equal(segundo.estado,'POR_CLIENTE');
   assert.ok(segundo.fechaNueva>primero.fechaNueva,'La nueva fecha es posterior');
   assert.equal(w.pendiente('RESOLVER_CAMBIO'),undefined,'Ninguna persona interviene');
+});
+
+test('La dirección de entrega se pregunta, se puede cambiar por el chat y queda confirmada para el transporte',async()=>{
+  const x=sesion();
+  for(const m of ['Quiero 200 cajas de leche UHT para el 18 de diciembre','Sí','Sí'])await x.dice(m);
+  const t=await x.dice('Quiero cambiar la dirección');
+  assert.match(t,/¿Cuál es la dirección/);
+  const t2=await x.dice('Av. Javier Prado Este 1234, San Borja');
+  assert.match(t2,/entregaremos en Av\. Javier Prado Este 1234, San Borja/);
+  assert.equal(x.caso().destino.direccion,'Av. Javier Prado Este 1234, San Borja');
+  assert.ok(x.caso().destino.confirmada&&x.caso().destino.cambiada);
+  assert.ok(!/Lugar de entrega: Av\. Ejemplo/.test(t2),'No vuelve a preguntar la dirección');
+});
+
+test('Si el cliente rechaza las fechas, el agente no dice que no: pregunta qué día le conviene y recotiza',async()=>{
+  const x=sesion();
+  await x.dice('Quiero 250 cajas de leche UHT para el 17 de diciembre');
+  const t=await x.dice('No me sirve, prefiero otra fecha');
+  assert.match(t,/¿Para qué día te conviene\?/);
+  assert.ok(!/no (puedo|se puede)/i.test(t));
+  const t2=await x.dice('Mejor el 19 de diciembre');
+  assert.match(t2,/Cambié la fecha solicitada al sáb 19 dic/);
 });

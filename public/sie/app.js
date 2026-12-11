@@ -279,6 +279,7 @@ function hojaDecision(id){
   const a=S.v.aprobaciones.find(x=>x.id===id);
   if(!a)return avisar('Esa decisión ya no está pendiente.','aviso');
   if(a.tipo==='DESCUENTO')return hojaDescuento(a);
+  if(a.tipo==='DESCUENTO_OFERTA')return hojaOferta(a);
   const facturas=a.tipo==='ABONO'?S.v.cxc.filter(f=>f.saldo>0):[];
   abrirHoja(`<form data-hoja="decision" data-id="${a.id}">${marco(a.titulo,`
     <p class="hoja-detalle">${esc(a.detalle)}</p>
@@ -301,6 +302,21 @@ function hojaDescuento(a){
     <label>Porcentaje que ofreces<input name="porcentaje" type="number" inputmode="decimal" step="0.01" min="0" ${max!=null?`max="${max}"`:''} value="${q.descuento}" required></label>
     <label>Motivo (opcional)<textarea name="motivo" rows="2" maxlength="300" placeholder="Si quieres, explícalo"></textarea></label>
     ${rolOculto(a.rol)}`,`<button class="boton">Enviar contraoferta</button>`)}</form>`);
+  el.hoja.querySelector('input[name=porcentaje]').focus({preventScroll:true});
+}
+
+// El cliente pidió descuento: el agente ya calculó el máximo (solo se ve aquí, nunca en el chat). La persona escribe el porcentaje y lo que leerá el cliente.
+function hojaOferta(a){
+  const c=S.v.casos.find(x=>x.id===a.caso),n=c?.negDescuento;
+  if(!c||!n||n.estado!=='PENDIENTE')return avisar('Esa decisión ya no está pendiente.','aviso');
+  const r=n.rango,hist=(n.historial||[]).filter(h=>h.de!=='Cliente'||h.porcentaje!=null).map(h=>`<li>${esc(h.de)}${h.porcentaje!=null?` ${h.porcentaje} %`:' pidió descuento'}${h.justificacion?`: ${esc(h.justificacion)}`:''}</li>`).join('');
+  abrirHoja(`<form data-hoja="oferta" data-id="${a.id}">${marco(`Descuento en ${c.cotizacion.id}`,`
+    <p class="hoja-detalle">${esc(nombreCliente(S.v,c.cliente))} ${n.pedido==null?'pide un descuento, sin decir cuánto':`pide ${n.pedido} % de descuento`} sobre ${soles(c.cotizacion.subtotal)}. Responde con un porcentaje de ${r.min} % a ${r.max} %, de 0.5 en 0.5.</p>
+    <h3>Cómo se calculó el máximo (solo interno)</h3>${datosTabla(a.datos)}
+    ${hist?`<h3>Lo conversado</h3><ul class="lista-simple">${hist}</ul>`:''}
+    <label>Porcentaje que ofreces<input name="porcentaje" type="number" inputmode="decimal" step="0.5" min="${r.min}" max="${r.max}" required placeholder="${r.min} a ${r.max}"></label>
+    <label>Justificación (la lee el cliente)<textarea name="motivo" rows="3" minlength="4" maxlength="300" required placeholder="Por ejemplo: con tu volumen y tu historial puedo darte este porcentaje; con más compras al mes accedes a más."></textarea></label>
+    ${rolOculto(a.rol)}`,'<button class="boton">Enviar oferta al cliente</button>')}</form>`);
   el.hoja.querySelector('input[name=porcentaje]').focus({preventScroll:true});
 }
 
@@ -356,6 +372,8 @@ async function enviarHoja(form,submitter){
     const p=Number(datos.get('porcentaje')),actual=Number(form.dataset.actual);
     const decision=Math.abs(p-actual)<1e-9?'APROBAR':'CONTRAOFERTA';
     d=await accionar('decidir',{aprobacion:form.dataset.id,decision,motivo:String(datos.get('motivo')||''),porcentaje:p},datos.get('rol'));
+  }else if(tipo==='oferta'){
+    d=await accionar('decidir',{aprobacion:form.dataset.id,decision:'OFRECER',motivo:String(datos.get('motivo')||''),porcentaje:Number(datos.get('porcentaje'))},datos.get('rol'));
   }else if(tipo==='decision'){
     d=await accionar('decidir',{aprobacion:form.dataset.id,decision:datos.get('decision'),motivo:String(datos.get('motivo')||''),factura:datos.get('factura')||undefined},datos.get('rol'));
   }else if(tipo==='tarea'){

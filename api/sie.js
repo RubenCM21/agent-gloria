@@ -4,6 +4,7 @@ import {ESCENARIOS} from '../lib/sie/maestro.js';
 import {nuevaSesion,tick} from '../lib/sie/orquestador.js';
 import {ejecutar} from '../lib/sie/motor.js';
 import {activarActividad} from '../lib/sie/actividad.js';
+import {escenarioOperativo} from '../lib/sie/escenario.js';
 import {traza} from '../lib/sie/torre.js';
 import {responder} from '../lib/sie/asistente.js';
 import {ROLES,hoyLima} from '../lib/sie/base.js';
@@ -66,7 +67,9 @@ export default async function handler(req,res){
       const escenario=ESCENARIOS[params.escenario]?params.escenario:'libre';
       const salida=await conSesion(sesion,previo=>{
         // Reinicio explícito: conserva los parámetros de la actividad automática (semilla y configuración) salvo que se indiquen otros.
-        const s=nuevaSesion(escenario,{auto:true,hoy:hoyLima(),semilla:params.semilla??previo?.actividad?.semilla});return {estado:s,salida:vista(s,rol)};});
+        // «Reiniciar» vuelve al escenario operativo de hoy con el reloj en la hora real. Los escenarios guiados de laboratorio siguen disponibles por nombre.
+        const s=params.escenario&&ESCENARIOS[params.escenario]&&params.escenario!=='libre'?nuevaSesion(escenario,{auto:true,hoy:hoyLima(),semilla:params.semilla??previo?.actividad?.semilla}):escenarioOperativo();
+        return {estado:s,salida:vista(s,rol)};});
       return respuesta(res,200,{ok:true,vista:salida});
     }
     if(accion==='chat'){

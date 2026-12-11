@@ -31,7 +31,7 @@ test('Estado inicial: apertura equilibrada, sin ventas ni deudas inventadas; ND 
 
 test('Recorrido completo: en cada etapa el libro y el balance cuadran, y el cobro mueve caja sin tocar la utilidad',()=>{
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   w.decidir('DESCUENTO','APROBAR','Volumen y potencial comercial');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('cobrar',{factura:'F001-000090',monto:2000,referencia:'OP-ABONO-1'},'tesoreria');
@@ -57,7 +57,7 @@ test('Recorrido completo: en cada etapa el libro y el balance cuadran, y el cobr
 
 test('Compras: recepción aceptada, factura cotejada y pago asientan sin descuadre; la factura bloqueada no genera deuda',()=>{
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   w.decidir('DESCUENTO','APROBAR','Volumen y potencial comercial');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('cobrar',{factura:'F001-000090',monto:2000,referencia:'OP-ABONO-1'},'tesoreria');
@@ -84,7 +84,7 @@ const dinero2=n=>Math.round(n*100)/100;
 
 test('Proyección de caja y presupuesto: no escriben asientos y distinguen ejecutado de comprometido',()=>{
   const w=mundo();
-  w.hacer('nuevo_pedido',PEDIDO_300(w),'cliente');
+  w.hacer('nuevo_pedido',PEDIDO_300(w),'ejecutivo');
   w.decidir('DESCUENTO','APROBAR','Volumen y potencial comercial');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('cobrar',{factura:'F001-000090',monto:2000,referencia:'OP-ABONO-1'},'tesoreria');

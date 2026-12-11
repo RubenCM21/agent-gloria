@@ -275,7 +275,7 @@ function cuadroPedido(v,c){
     <p class="nota">${q.descuento?`Descuento aplicado: <strong>${q.descuento} %</strong>${q.estado==='EN_APROBACION'?' (lo estamos validando)':''}.`:'Sin descuento.'}</p>
     ${ent.length?`<h4>Entregas y horario de recepción</h4><ul class="cli-entregas">${ent.map(e=>`<li><strong>Entrega ${e.n}</strong>: ${esc(lineas(v,e.lineas))}, el ${fecha(e.fecha)}${e.ventana?`, de ${esc(e.ventana.desde)} a ${esc(e.ventana.hasta)}`:''}</li>`).join('')}</ul>`:''}
     ${cuadroPago(c)}
-    ${c.confirmado?`<h4>Por confirmar</h4><ul class="cli-check">${[['aceptacion','Entrega elegida'],['ventana','Horario de recepción'],['pago','Forma de pago'],['precio','Precio y descuento']].map(([k,n])=>`<li class="${c.confirmado[k]?'ok':'pend'}"><span>${c.confirmado[k]?icono('listo'):icono('pendiente')}</span>${n}</li>`).join('')}</ul><p class="nota">Lo confirmas conversando en el chat; el pedido se registra cuando todo esté confirmado.</p>`:''}</div>`;
+    ${c.confirmado?`<h4>Tus condiciones</h4><ul class="cli-check">${[['aceptacion','Entrega elegida'],['ventana','Horario de recepción'],['direccion','Lugar de entrega'],['pago','Forma de pago'],['precio','Precio y descuento']].map(([k,n])=>`<li class="${c.confirmado[k]?'ok':'pend'}"><span>${c.confirmado[k]?icono('listo'):icono('pendiente')}</span>${n}</li>`).join('')}</ul><p class="nota">Lo que confirmas queda anotado y no se vuelve a preguntar. Al final te pedimos una última confirmación de todo y se registra el pedido.</p>`:''}</div>`;
 }
 function cuadroDestino(c){
   const d=c.destino;
