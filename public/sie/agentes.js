@@ -279,7 +279,7 @@ export function a4Vivo(v,ui){
 export function panelA4(v,ui){
   const T=pestanas(ui,'a4',[['gen','Vista general'],['inv','Inventario'],['ops','Operaciones actuales'],['cal','Calidad y lotes'],['rec','Recursos'],['his','Historial y documentos']],'gen');
   const ajustes=v.aprobaciones.some(a=>a.agente==='A4')?sec('Ajustes por autorizar',listaControles(v,{agente:'A4'})):'';
-  return `${T.html}${ajustes}${T.act==='gen'?'<div class="e3d-marco a4-3d" data-escena="wms"></div>':''}<div id="a4-vivo" class="a4-vivo">${a4Vivo(v,ui)}</div>`;
+  return `${T.html}${ajustes}${['gen','ops'].includes(T.act)?'<div class="e3d-marco a4-3d" data-escena="wms"></div>':''}<div id="a4-vivo" class="a4-vivo">${a4Vivo(v,ui)}</div>`;
 }
 
 // ---------- A5 Transporte (TMS): vive en tms.js ----------
