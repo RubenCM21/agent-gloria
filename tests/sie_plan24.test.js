@@ -28,14 +28,17 @@ const registrar=async(x,primero)=>{
   return x.dice('sí, confirmo y registra el pedido');
 };
 
-test('Plan de 24 h: OP de clientes con cantidad exacta y hora fija; OP libres en los huecos de los 7 días siguientes',()=>{
+test('Plan de 24 h: pedidos, OP de clientes y entregas en los 10 días siguientes; OP libres solo del día 8 al 10',()=>{
   const s=base();
   const fijas=s.plan.filter(p=>p.estado==='PROGRAMADO'&&p.fija);
   const deClientes=fijas.filter(p=>p.tipo==='PEDIDO'),libres=fijas.filter(p=>p.tipo==='LIBRE');
   assert.ok(deClientes.length>=5,'hay OP reservadas para pedidos de clientes');
   for(const p of deClientes){const c=capacidad(s,p);assert.equal(c.libre,0,`${p.id} no ofrece capacidad libre: está reservada`);assert.ok(Number.isFinite(p.inicioAbs),'tiene hora fija');}
-  assert.ok(libres.length>=10,'hay OP libres en los huecos');
-  assert.ok(libres.every(p=>p.fecha>HOY&&p.fecha<=sumarDias(HOY,PLAN24.diasLibres)),'las OP libres cubren los 7 días después de hoy (hoy no hay)');
+  assert.ok(libres.length>=5,'hay OP libres en los huecos');
+  assert.ok(libres.every(p=>p.fecha>=sumarDias(HOY,PLAN24.libresDesde)&&p.fecha<=sumarDias(HOY,PLAN24.diasLibres)),'las OP libres van solo del día 8 al 10 (en los 7 primeros días no hay)');
+  const conEntrega=new Set(s.casos.flatMap(c=>(c.entregas||[]).map(e=>e.fecha)).filter(f=>f>HOY));
+  assert.ok(conEntrega.size>=8&&[...conEntrega].some(f=>f>=sumarDias(HOY,9)),'hay entregas en los días hábiles de los próximos 10 días');
+  assert.ok(deClientes.some(p=>p.fecha>=sumarDias(HOY,7)),'y OP de clientes hasta el final del horizonte');
   for(const p of libres)assert.equal(capacidad(s,p).libre,p.cantidad,`${p.id}: toda su cantidad está libre`);
   const fres=libres.filter(p=>p.producto==='PRD-003');
   assert.equal(fres.length,1,'la fresca tiene una sola OP libre en la semana');
@@ -58,7 +61,7 @@ test('El stock disponible es el mismo a cualquier hora del día (la prueba con L
 test('Cotización: Comercial pregunta a Almacén; lo que falta lo cubre una OP libre de Planeamiento y se le dice al cliente la fecha',async()=>{
   const x=chat(base());
   const t=await x.dice('Necesito 300 cajas de leche UHT para el lunes 14 de diciembre');
-  assert.match(t,/300 cajas de leche UHT el lun 14 dic \(250 listas en almacén y el resto de la producción del dom 13 dic\)/);
+  assert.match(t,/A\) 250 cajas de leche UHT el lun 14 dic y 50 cajas de leche UHT el lun 21 dic \(de la producción del dom 20 dic\)/);
   const tit=x.eventos().map(e=>`${e.agente}>${e.para||''} ${e.titulo}`);
   assert.ok(tit.some(z=>/^A1>A4 Comercial pregunta a Almacén/.test(z)));
   assert.ok(tit.some(z=>/^A4>A1 Almacén responde: hay 250 cajas de UHT; faltan 50/.test(z)));
@@ -68,7 +71,10 @@ test('Cotización: Comercial pregunta a Almacén; lo que falta lo cubre una OP l
 
 test('Al registrar: la OP libre queda reservada a nombre de La Alameda, el stock baja y se reserva el camión',async()=>{
   const x=chat(base());
-  const t=await registrar(x,'Necesito 300 cajas de leche UHT para el lunes 14 de diciembre');
+  await x.dice('Necesito 300 cajas de leche UHT para el lunes 14 de diciembre');
+  await x.dice('opción A');
+  for(const m of ['sí','sí, es correcta','sí, a crédito','sí, de acuerdo'])await x.dice(m);
+  const t=await x.dice('sí, confirmo y registra el pedido');
   assert.match(t,/Registré tu pedido/);
   const s=x.s(),c=x.caso();
   const op=s.plan.find(p=>(p.reservadaPara||[]).some(r=>r.caso===c.id));
