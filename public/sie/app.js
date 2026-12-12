@@ -126,6 +126,18 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sondear();
 
 function ocupar(si){S.ocupado=si;document.body.classList.toggle('ocupado',si);}
 
+// Lleva a la pantalla donde se ve el paso del pedido de La Alameda que acaba de ocurrir (producción, almacén, transporte, finanzas).
+function irAlHito(h){
+  const ir=h.ir||{},clave={A2:'a2',A4:'a4',A5:'a5',A6:'agA6'}[ir.agente];
+  if(clave&&ir.tab)S.ui.tab={...(S.ui.tab||{}),[clave]:ir.tab};
+  if(ir.op)S.ui.a2det=ir.op;
+  if(ir.viaje)S.ui.a5viaje=ir.viaje;
+  avisar(`${h.paso?`${h.paso} · `:''}${h.titulo}${h.hora?` (${h.hora})`:''}. ${h.detalle||''}${h.siguiente?` Siguiente: ${h.siguiente.paso}.`:''}`,h.fin?'bien':'info');
+  const destino=ir.agente?`#/agente/${ir.agente}`:null;
+  if(destino&&location.hash!==destino){location.hash=destino;return;}
+  pintarContenido();
+  if(ir.op)setTimeout(()=>el.main.querySelector('.op-detalle')?.scrollIntoView({behavior:'smooth',block:'nearest'}),50);
+}
 async function accionar(accion,params={},rol='ejecutivo',{idem=uuid(),mensaje=true}={}){
   if(S.ocupado)return {ok:false,error:'Espera a que termine la operación anterior.'};
   ocupar(true);
@@ -226,7 +238,7 @@ function pintarCabecera(){
       <select class="velocidad" data-velocidad aria-label="Velocidad del reloj">${(v.reloj?.velocidades||[]).map(x=>`<option value="${x.id}" ${x.id===(v.reloj?.vel||60)?'selected':''}>${esc(x.texto)}</option>`).join('')}</select>
       <button class="boton suave chico" data-avanzar="hora" title="Avanza 1 hora de golpe, con todo lo que ocurre en ese tiempo">+1 h</button>`}
       <button class="boton suave chico" data-avanzar="dia">+1 día</button>
-      ${cli?'':`<button class="boton chico" data-evento="uno" ${v.reloj?.proximo?`title="Salta a ${fecha(v.reloj.proximo.fecha)} ${v.reloj.proximo.hora}: lo siguiente que ocurre"`:'disabled title="No hay nada programado"'}>${icono('jugar')}Próximo evento</button><button class="boton suave chico" data-evento="entrega" title="Corre evento por evento hasta que el último pedido confirmado queda entregado">Hasta la entrega</button><button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button><button class="boton suave chico" data-puntos title="Guardar el estado y volver a él después">Puntos${v.puntos?.length?` <small>${v.puntos.length}</small>`:''}</button>`}</div>
+      ${cli?'':`<button class="boton chico" data-evento="uno" ${v.reloj?.proximo?`title="Salta a ${fecha(v.reloj.proximo.fecha)} ${v.reloj.proximo.hora}: lo siguiente que ocurre"`:'disabled title="No hay nada programado"'}>${icono('jugar')}Próximo evento</button><button class="boton suave chico" data-evento="entrega" title="Corre evento por evento hasta que el último pedido confirmado queda entregado">Hasta la entrega</button>${v.recorridoPedido?`<button class="boton chico" data-avanzar="hito" title="${esc(v.recorridoPedido.siguiente?`Pedido ${v.recorridoPedido.pedido} de La Alameda · ${v.recorridoPedido.siguiente.paso}: ${v.recorridoPedido.siguiente.titulo} (${v.recorridoPedido.siguiente.hora})`:`Pedido ${v.recorridoPedido.pedido}: ver el pago`)}">Siguiente hito <small style="color:inherit;opacity:.85">${v.recorridoPedido.siguiente?esc(v.recorridoPedido.siguiente.paso):'Pago'}</small></button>`:`<button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button>`}<button class="boton suave chico" data-puntos title="Guardar el estado y volver a él después">Puntos${v.puntos?.length?` <small>${v.puntos.length}</small>`:''}</button>`}</div>
     <button class="boton boton-chat" data-chat="${S.chatAbierto?'cerrar':'abrir'}" aria-expanded="${S.chatAbierto}">${icono('chat')}<span>Chat<span class="largo"> del cliente</span></span>${nuevos&&!S.chatAbierto?`<b class="contador">${nuevos}</b>`:''}</button>
     <div class="cab-sim"><span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
     <button class="boton suave chico" data-reiniciar title="Borra solo el caso de La Alameda (chat, cotización, pedido, sus OP, viajes y pagos); el resto de la operación sigue igual">Reiniciar caso Alameda</button></div>`;
@@ -493,6 +505,7 @@ document.addEventListener('click',async e=>{
   if(d.decidir)return hojaDecision(d.decidir);
   if(d.evento)return accionar('reloj_evento',d.evento==='entrega'?{hasta:'entrega'}:{},'sistema',{mensaje:false}).then(r=>{if(r.ok){const t=textoReloj();avisar(d.evento==='entrega'?`Entregado: hoy es ${fecha(t.fecha)} ${t.hora}`:`Ahora es ${fecha(t.fecha)} ${t.hora}`,'info');}});
   if(d.avanzar==='hora')return accionar('reloj_avanzar',{minutos:60},'sistema',{mensaje:false});
+  if(d.avanzar==='hito'&&S.v.recorridoPedido)return accionar('hito_pedido',{caso:S.v.recorridoPedido.caso},'sistema',{mensaje:false}).then(r=>{if(r?.ok&&r.resultado)irAlHito(r.resultado);});
   if(d.avanzar)return accionar('avanzar',d.avanzar==='dia'?{dias:1}:{},'sistema',{mensaje:false}).then(r=>r.ok&&avisar(`Hoy es ${fecha(S.v.hoy)} (${dplus(S.v.d0,S.v.hoy)})`,'info'));
   if(d.reloj)return accionar('reloj_estado',{corriendo:d.reloj==='iniciar'},'sistema',{mensaje:false});
   if(d.decir!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(d.decir);}

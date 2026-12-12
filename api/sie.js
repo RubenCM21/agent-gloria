@@ -144,7 +144,7 @@ export default async function handler(req,res){
       const r=ejecutar(s,{accion,params,rol,idem});
       if(r.ok&&rol!=='cliente'&&!r.pendiente&&!r.duplicado)avisarCliente(s,r.estado);
       return {estado:r.estado,salida:{ok:r.ok,error:r.error,regla:r.regla,mensaje:r.mensaje,pendiente:r.pendiente,duplicado:r.duplicado,reintentos:r.reintentos||undefined,
-        resultado:accion==='enviar_solicitud'?r.resultado:undefined,vista:vista(r.estado,rol,{cliente})}};
+        resultado:['enviar_solicitud','hito_pedido'].includes(accion)?r.resultado:undefined,vista:vista(r.estado,rol,{cliente})}};
     });
     respuesta(res,200,salida);
   }catch(err){

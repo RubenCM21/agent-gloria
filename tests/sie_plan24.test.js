@@ -206,3 +206,29 @@ test('Ley de entregas: lunes a viernes 08:00–18:00, sábados 08:00–12:00; do
     const h=horarioEntrega(v.fecha);assert.ok(h&&q.ventana.desde>=h.desde&&q.ventana.hasta<=h.hasta,`${v.id} ${v.fecha} ${q.ventana.desde}-${q.ventana.hasta}`);
   }
 });
+
+test('«Siguiente hito» del pedido: producción en vivo → almacén → picking/packing → despacho con guía → ruta → entrega y pago',async()=>{
+  const {siguienteHitoPedido,resumenRecorrido}=await import('../lib/sie/recorrido_pedido.js');
+  const x=chat(base());
+  await x.dice('Necesito 300 cajas de leche UHT para el lunes 14 de diciembre');
+  await x.dice('opción A');
+  for(const m of ['sí','sí, es correcta','sí, a crédito','sí, de acuerdo'])await x.dice(m);
+  assert.match(await x.dice('sí, confirmo y registra el pedido'),/Registré tu pedido/);
+  const s=x.s(),c=x.caso();
+  assert.equal(resumenRecorrido(s).pedido,c.pedido.id);
+  const pasos=[];let h,antes='';
+  for(let i=0;i<40;i++){h=siguienteHitoPedido(s,{});if(h.fin)break;pasos.push(h);}
+  assert.ok(h.fin,'el recorrido termina');
+  assert.match(h.detalle,/crédito: plazo hasta/,'al final se informa el plazo del crédito');
+  const orden=['Producción','Almacén','Almacén (WMS)','Despacho','Transporte','Entrega y pago'];
+  for(const p of orden)assert.ok(pasos.some(x=>x.paso===p),`pasa por ${p}`);
+  assert.equal(new Set(pasos.map(p=>p.titulo)).size,pasos.length,'ningún paso se repite');
+  const prod=pasos.find(p=>p.paso==='Producción');
+  assert.equal(prod.ir.agente,'A2');assert.match(prod.detalle,new RegExp(c.pedido.id),'la OP muestra el pedido de La Alameda');
+  assert.ok(pasos.find(p=>p.paso==='Despacho').ir.viaje,'el despacho lleva a la torre de control con el viaje');
+  for(const p of pasos){const t=p.hora;assert.ok(t>=antes,'el reloj solo avanza');antes=t;}
+  // Producción antes que el picking de la entrega que sale de esa OP
+  const iProd=pasos.findIndex(p=>p.paso==='Almacén'),iPick=pasos.findLastIndex(p=>p.paso==='Almacén (WMS)');
+  assert.ok(iProd<iPick,'el lote llega al almacén antes de preparar la entrega que lo usa');
+  assert.ok(c.entregas.every(e=>['ENTREGADA','ENTREGA_PARCIAL'].includes(e.estado)));
+});

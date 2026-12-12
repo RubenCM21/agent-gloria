@@ -27,7 +27,7 @@ function resumen(v){
 }
 function fila(v,x,sel){
   const e=ESTADO_OP[x.estado]||['neutro',x.estado];
-  const marcas=[x.tipo!=='HABITUAL'?`<span class="op-tipo ${TIPO_CLASE[x.tipo]}">${esc(x.tipoTexto)}</span>`:'',x.externa?`<span class="op-tipo ext">Tercero · ${esc(x.externa)}</span>`:'',x.extraHoras?`<span class="op-tipo adic">+${x.extraHoras} h</span>`:'',x.version>1?`<span class="op-tipo">v${x.version}</span>`:''].filter(Boolean).join(' ');
+  const marcas=[x.tipo!=='HABITUAL'?`<span class="op-tipo ${TIPO_CLASE[x.tipo]}">${esc(x.tipoTexto)}</span>`:'',x.externa?`<span class="op-tipo ext">Tercero · ${esc(x.externa)}</span>`:'',x.extraHoras?`<span class="op-tipo adic">+${x.extraHoras} h</span>`:'',x.version>1?`<span class="op-tipo">v${x.version}</span>`:'',...(x.reservadaPara||[]).map(r=>`<span class="op-tipo adic" title="${esc(`${num(r.cajas)} cajas reservadas al registrar el pedido`)}">Reservada · ${esc(r.nombre)} · ${esc(r.pedido)}</span>`)].filter(Boolean).join(' ');
   return [`<button type="button" class="enlace-doc" data-doc="${esc(x.id)}">${esc(x.id)}</button>${marcas?`<br>${marcas}`:''}`,esc(x.corto),`<strong>${num(x.cantidad)}</strong> cajas`,
     `<small>Produce</small> ${fx(v,x.fecha)}<br><small>Entrega</small> ${fx(v,x.entrega)}`,estado(x.estado==='PROGRAMADO'&&x.avance>0?'EN_RUTA':x.estado,x.estado==='PROGRAMADO'&&x.avance>0?'En ejecución':e[1]),
     x.estado==='CANCELADA'?'—':`<div class="op-avance">${medidor(x.avance,100,{etiqueta:`Avance ${x.avance} %`,tono:x.estado==='INTERRUMPIDA'?'mal':x.avance>=100?'bien':'info'})}<b>${x.avance} %</b></div>`,
@@ -37,10 +37,10 @@ function detalleOP(v,id){
   const d=v.docs.find(k=>k.id===id),x=v.a2.programa.find(k=>k.id===id);
   if(!d||!x)return '';
   const filas=Object.fromEntries(d.filas);
-  const pedidos=x.pedidos.length?`<ul class="op-pedidos">${x.pedidos.map(p=>`<li><strong>${esc(p.caso)}</strong> · ${esc(p.cliente)} <b>${num(p.cajas)}</b> cajas</li>`).join('')}${x.masPedidos?`<li class="nota">y ${x.masPedidos} pedidos más</li>`:''}</ul>`:'<p class="nota">Sin pedidos asignados: lo producido queda libre para vender.</p>';
+  const pedidos=x.pedidos.length?`<ul class="op-pedidos">${x.pedidos.map(p=>`<li><strong>${esc(p.pedido||p.caso)}</strong>${p.pedido?` <small>${esc(p.caso)}</small>`:''} · ${esc(p.cliente)} <b>${num(p.cajas)}</b> cajas</li>`).join('')}${x.masPedidos?`<li class="nota">y ${x.masPedidos} pedidos más</li>`:''}</ul>`:'<p class="nota">Sin pedidos asignados: lo producido queda libre para vender.</p>';
   const barraCap=barra([{t:'Comprometidas',v:x.comprometida,c:'s2'},{t:'Libres',v:x.libre,c:'s1'}],{total:Math.max(1,x.comprometida+x.libre),titulo:'Reparto de la orden'});
   return `<section class="op-detalle" aria-live="polite"><header><h3>${esc(id)} <small>${esc(x.corto)} · ${esc(x.tipoTexto)}</small></h3><button type="button" class="boton chico claro" data-a2-det="${esc(id)}">Cerrar</button></header>
-    <div class="op-detalle-cuerpo"><div><h4>Pedidos que usa</h4>${pedidos}${barraCap}</div>
+    <div class="op-detalle-cuerpo"><div>${(x.reservadaPara||[]).length?`<p class="maq-aviso">${x.reservadaPara.map(r=>`Reservada para <strong>${esc(r.nombre)}</strong> (${esc(r.pedido)}): ${num(r.cajas)} cajas.`).join(' ')}</p>`:''}<h4>Pedidos que usa</h4>${pedidos}${barraCap}</div>
     <dl class="op-datos"><div><dt>Por qué existe</dt><dd>${esc(filas['Justificación']||'—')}</dd></div><div><dt>Horario</dt><dd>${esc(filas['Horario']||'—')}</dd></div>
       <div><dt>Trabajadores</dt><dd>${esc(filas['Trabajadores']||'—')}</dd></div><div><dt>Liberación de Calidad</dt><dd>${esc(filas['Liberación de Calidad']?fecha(filas['Liberación de Calidad']):'—')}</dd></div>
       <div><dt>Disponible para venta</dt><dd>${esc(filas['Disponible para venta']?fecha(filas['Disponible para venta']):'—')}</dd></div><div><dt>Costo estimado</dt><dd>${esc(filas['Costo estimado']||'—')}</dd></div>
