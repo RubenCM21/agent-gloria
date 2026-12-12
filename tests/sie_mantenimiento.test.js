@@ -45,8 +45,8 @@ test('Preventivo por horas: se programa cuando se acerca el intervalo, evita la 
   assert.ok(ot,'Mantenimiento programó el preventivo por horas sin pedir nada');
   assert.ok(!w.s.aprobaciones.some(x=>x.tipo==='OT'));
   const san=sanitariaMin(a);
-  assert.equal(san.total,75,'Llenadora: revisión 15 + limpieza 45 + verificación 15');
-  assert.equal(ot.sanitariaMin,75);
+  assert.equal(san.total,120,'Llenadora: revisión 30 + limpieza 60 + verificación 30');
+  assert.equal(ot.sanitariaMin,120);
   assert.deepEqual(ot.tecnicos,{internos:1,externos:0});
   const paradas=w.s.paradas.filter(p=>p.ot===ot.id&&p.estado!=='ANULADA');
   assert.ok(paradas.length>0&&paradas.every(p=>p.tipo==='PREVENTIVA'),'La ventana de indisponibilidad llega a Planeamiento');
@@ -54,7 +54,7 @@ test('Preventivo por horas: se programa cuando se acerca el intervalo, evita la 
   const a2=maquina(w,'M14');
   assert.deepEqual(fasesDe(a2),['MANTENIMIENTO','LIBERACION_SANITARIA']);
   const dur=a2.intervencion.fases.map(f=>f.fin-f.ini);
-  assert.deepEqual(dur,[60,75],'Llenadora: 60 min de preventivo y 75 min de liberación sanitaria');
+  assert.deepEqual(dur,[120,120],'Llenadora: 2 h de preventivo y 2 h de liberación sanitaria');
   w.hasta(sumarDias(ot.fecha,1));
   const a3=maquina(w,'M14');
   assert.ok(!a3.intervencion,'La máquina vuelve a servicio sola');
@@ -78,7 +78,7 @@ test('Un equipo sin contacto con el producto (servicios de vapor) no pasa por li
 test('El CIP usa su propio tiempo de liberación (60 min de limpieza) y no el estándar',()=>{
   const w=mundo();
   assert.equal(sanitariaMin(maquina(w,'M16')).limpieza,60);
-  assert.equal(sanitariaMin(maquina(w,'M16')).total,90);
+  assert.equal(sanitariaMin(maquina(w,'M16')).total,120);
 });
 
 test('Sensores IoT: una lectura normal no genera nada; la advertencia adelanta el preventivo; nada falla solo',()=>{
@@ -120,7 +120,7 @@ test('Sensor crítico: detiene la máquina y abre un correctivo por condición c
 
 test('Correctivo: gravedad, diagnóstico, espera de recursos, pruebas y liberación suman la indisponibilidad que ve Planeamiento',()=>{
   const w=pedido300();
-  const casos=[['LEVE',0.5,15],['MODERADA',2,30],['GRAVE',6,60],['CRITICA',12,60]];
+  const casos=[['LEVE',1,15],['MODERADA',2,30],['GRAVE',4,45],['CRITICA',5,60]];
   for(const [g,h,diag] of casos){
     const w2=mundo();
     const ot=registrarParada(w2.s,{activo:'M05',horas:h,motivo:`Prueba ${g}`,gravedad:g},{actor:'Prueba'});
@@ -130,7 +130,7 @@ test('Correctivo: gravedad, diagnóstico, espera de recursos, pruebas y liberaci
     assert.equal(f.DIAGNOSTICO,diag,`${g}: diagnóstico de ${diag} min`);
     assert.equal(f.REPARACION,h*60);
     assert.equal(f.PRUEBAS_TECNICAS,30);
-    assert.equal(f.LIBERACION_SANITARIA,75);
+    assert.equal(f.LIBERACION_SANITARIA,sanitariaMin(a,{limpieza:true}).total);
     const total=a.intervencion.hasta-a.intervencion.desde;
     assert.equal(total,Object.values(f).reduce((t,x)=>t+x,0),'La indisponibilidad total es la suma de todas las fases');
     assert.equal(w2.s.paradas.filter(p=>p.ot===ot.id).reduce((t,p)=>t+p.horas,0)>0,true);

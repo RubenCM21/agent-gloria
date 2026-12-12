@@ -14,15 +14,15 @@ test('Escenario fijo: existe y está vigente para cada día de la semana',()=>{
 });
 
 test('Escenario fijo: mismo día de la semana = mismos datos con fechas corridas',()=>{
-  const a=escenarioOperativo({hoy:'2026-12-14',minuto:600});
-  const b=escenarioOperativo({hoy:'2026-12-21',minuto:600});
+  const a=escenarioOperativo({hoy:'2026-12-14',minuto:540});
+  const b=escenarioOperativo({hoy:'2026-12-21',minuto:540});
   const resumen=s=>({casos:s.casos.length,lotes:s.lotes.length,cxc:s.cxc.length,entregas:s.casos.reduce((n,c)=>n+(c.entregas?.length||0),0),clientes:s.clientes.length});
   assert.deepEqual(resumen(a),resumen(b));
   assert.equal(a.min,b.min);
   assert.notEqual(a.hoy,b.hoy);
 });
 
-test('Escenario fijo: nada se entrega hoy, ≥5 clientes, almacén más de la mitad, cada camión con un viaje, sin tareas de otros clientes',()=>{
+test('Escenario fijo: nada se entrega hoy, ≥5 clientes, almacén más de la mitad, varios camiones con viaje y otros libres, sin tareas de otros clientes',()=>{
   for(const hoy of DIAS){
     const s=escenarioOperativo({hoy,minuto:540});
     assert.equal(s.hoy,hoy);
@@ -37,7 +37,7 @@ test('Escenario fijo: nada se entrega hoy, ≥5 clientes, almacén más de la mi
     const T=tms(s);
     const manana=T.viajes.filter(x=>x.fecha>hoy);
     const usados=new Set(manana.map(x=>x.vehiculo||x.veh));
-    assert.ok(usados.size>=5,'los 5 camiones tienen al menos un viaje programado');
+    assert.ok(usados.size>=2,'al menos dos camiones tienen viaje programado y los demás quedan libres');
     assert.ok(JSON.stringify(v).length<4_000_000,'la vista cabe en la respuesta de la función');
   }
 });

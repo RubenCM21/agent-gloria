@@ -63,7 +63,8 @@ test('Cotización vencida no genera pedido y la reserva temporal vence',()=>{
   w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas:20}],fecha:w.d(20),pago:'CONTADO'},'cliente');
   assert.equal(atp(w.s,'PRD-001',w.d(20)).disponible,180);
   w.hastaHora(w.d(3),'08:00');
-  assert.equal(atp(w.s,'PRD-001',w.d(20)).disponible,220,'La reserva temporal se liberó (y Calidad ya liberó sola las 20 cajas de LT-UHT-1113)');
+  const sinPedido=mundo('normal');sinPedido.hastaHora(sinPedido.d(3),'08:00');
+  assert.equal(atp(w.s,'PRD-001',w.d(20)).disponible,atp(sinPedido.s,'PRD-001',sinPedido.d(20)).disponible,'La reserva temporal se liberó: queda lo mismo que si el pedido nunca se hubiera cotizado');
   w.hasta(w.d(8));
   assert.equal(w.caso().cotizacion.estado,'VENCIDA');
   w.falla('aceptar_alternativa',{opcion:'A'},'cliente',/venció/);
@@ -99,7 +100,7 @@ test('Falla correctiva: Planeamiento refuerza la producción solo, la promesa no
   assert.deepEqual([ot.estado,ot.fecha,ot.horas],['PROGRAMADA',w.d(2),3],'La orden correctiva se abre y programa sola');
   const c=w.caso();
   assert.equal(c.cambios.filter(x=>x.estado==='POR_CLIENTE').length,0,'Un problema interno no se le avisa al cliente');
-  assert.equal(c.entregas[1].fecha,w.d(6),'La promesa se sostiene');
+  assert.equal(c.entregas[1].fecha,w.d(3),'La promesa se sostiene');
   assert.equal(w.pendiente('RESOLVER_CAMBIO'),undefined,'Nadie tiene que resolver nada');
   assert.ok(w.s.contingencias.length>0,'Proteger lo ya confirmado dejó un gasto (horas adicionales de la propia orden)');
   assert.ok(w.s.contingencias.every(g=>g.estado==='POR_PAGAR'&&g.total>g.base));
@@ -117,8 +118,9 @@ test('Falla correctiva: con el refuerzo la línea cubre lo comprometido y el té
   w.hacer('registrar_falla',{activo:'M05',horas:3,fecha:w.d(2),motivo:'Falla de sellado'},'mantenimiento');
   w.falla('registrar_falla',{activo:'M05',horas:1,motivo:'Otra'},'mantenimiento',/ya tiene una orden correctiva/);
   w.hasta(w.d(2));
-  const lote=w.lote('LT-UHT-1217');
-  assert.ok(lote.cajas>=250,'La orden protege lo ya comprometido (250 cajas) ampliando su horario con personal habilitado');
+  const rec=w.s.plan.find(p=>p.tipo==='RECUPERACION'&&p.producto==='PRD-001');
+  const lote=w.lote(rec.lote);
+  assert.ok(lote.cajas>=100,'La orden de recuperación se fabrica antes de la falla y cubre lo comprometido (las 100 cajas de la entrega 2)');
   const ot=w.s.ordenesTrabajo.find(o=>o.tipo==='CORRECTIVA');
   assert.equal(w.s.ordenesTrabajo.find(o=>o.id===ot.id).estado,'CERRADA','Mantenimiento cierra la orden solo al terminar la reparación y la liberación sanitaria');
   w.falla('cerrar_ot',{ot:ot.id},'mantenimiento',/abierta/);
@@ -128,11 +130,12 @@ test('Falla correctiva: con el refuerzo la línea cubre lo comprometido y el té
 
 test('Calidad bloquea el lote reservado: Planeamiento cubre la entrega con otra fuente sin atención personal',()=>{
   const w=confirmar300();
-  w.hastaHora(w.d(3),'08:00');
+  w.hasta(w.d(1));
+  for(let i=0;i<2000&&w.lote('LT-UHT-1217')?.fase!=='CUARENTENA';i++)w.minutos(5);   // la cuarentena dura menos de 1 h: se avanza hasta que el lote nuevo esté en ella
   assert.equal(w.s.aprobaciones.filter(a=>a.estado==='PENDIENTE'&&a.tipo==='LOTE').length,0,'Calidad no deja decisiones pendientes: decide sola');
   assert.equal(w.lote('LT-UHT-1217').fase,'CUARENTENA');
   abrirExtraordinaria(w.s,w.lote('LT-UHT-1217'),{escenario:'BLOQUEO_DIRECTO',causa:'Bloqueo directo de lote (prueba)',forzarBloqueo:true});
-  w.minutos(150);                                   // inspección extraordinaria de 2 h
+  w.minutos(185);                                   // inspección extraordinaria de 3 h (lote de más de 300 cajas)
   assert.equal(w.lote('LT-UHT-1217').estado,'RETENIDO');
   assert.equal(w.lote('LT-UHT-1217').ubicacion,'Q-RET','El WMS lo lleva a la zona de bloqueo');
   assert.equal(w.pendiente('RESOLVER_CAMBIO'),undefined,'Ya no hay atención personal: el sistema siempre encuentra una salida');

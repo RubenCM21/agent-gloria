@@ -40,7 +40,7 @@ test('Recorrido completo: en cada etapa el libro y el balance cuadran, y el cobr
   w.hasta(w.d(2));cuadra(w);                       // producción de 900 cajas a costo estándar
   const prod=estadosFinancieros(w.s).libro.find(a=>a.fuente==='Producción');
   assert.ok(prod&&prod.total>0);
-  w.hasta(w.d(4));cuadra(w);                       // entrega 1 facturada
+                                                    // la entrega 1 ya se entregó y se facturó el D+2
   let e=cuadra(w);
   const f1=w.s.cxc.find(f=>f.entrega===1);
   assert.equal(e.resultados.ventas,11040);

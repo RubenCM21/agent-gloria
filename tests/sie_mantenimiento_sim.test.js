@@ -32,7 +32,7 @@ test('S1. La falla aleatoria sortea la gravedad con 50/35/14/1 % y la duración 
 });
 
 test('S2. Se puede elegir la gravedad: duración y diagnóstico salen de su fila y la orden queda abierta con sus fases',()=>{
-  const esperado={falla_leve:['LEVE',[0.25,0.75],15],falla_moderada:['MODERADA',[1,4],30],falla_grave:['GRAVE',[4,8],60],falla_critica:['CRITICA',[8,24],60]};
+  const esperado={falla_leve:['LEVE',[1,1.5],15],falla_moderada:['MODERADA',[1.5,3],30],falla_grave:['GRAVE',[3,4.5],45],falla_critica:['CRITICA',[4.5,5],60]};
   for(const [tipo,[g,[min,max],diag]] of Object.entries(esperado)){
     const w=mundo('normal'),r=sim(w,tipo,11),ot=ultimaOT(w),c=w.s.sim.corridas.at(-1);w.minutos(5);
     assert.equal(r.aplicado,true);assert.equal(ot.gravedad,g);

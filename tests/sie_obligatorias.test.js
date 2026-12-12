@@ -250,8 +250,9 @@ test('O18. Bloqueo cubierto mediante una OP futura: la reserva se traslada a la 
 
 test('O19. Reasignación válida: un pedido posterior cede stock reservado porque queda atendido con otra OP a tiempo',()=>{
   const w=mundo('normal');
-  const don=confirmar(w,'PRD-001',240,15),ben=confirmar(w,'PRD-001',20,8);
+  const don=confirmar(w,'PRD-001',240,15),ben=confirmar(w,'PRD-001',20,6);
   for(const r of activas(w,ben)){r.lote='LT-UHT-1113';r.plan=null;r.desdePlan='CUARENTENA';}
+  for(const l of w.s.lotes)if(l.estado==='LIBERADO'&&l.producto==='PRD-001')l.cajas=w.s.reservas.filter(x=>x.estado==='ACTIVA'&&x.lote===l.id).reduce((t,x)=>t+x.cajas,0);   // sin stock libre: solo se puede ceder lo reservado por otro pedido
   w.s.plan.find(p=>p.id==='OP-UHT-1217').comprometido=100000;
   const fechaDon=w.s.casos.find(k=>k.id===don.id).entregas[0].fecha;
   bloqueoDirecto(w.s);w.hasta(w.d(1));
@@ -435,7 +436,7 @@ test('O30. Mantenimiento preventivo: se programa por horas sin intervención hum
   maq(w,'M14').horasDesdePrev=99;w.minutos(5);
   const ot=w.s.ordenesTrabajo.find(o=>o.activo==='M14'&&o.tipo==='PREVENTIVA'&&o.porHoras);
   assert.ok(ot&&!w.s.aprobaciones.some(x=>x.tipo==='OT'),'Nace sola, sin aprobaciones');
-  assert.equal(sanitariaMin(maq(w,'M14')).total,75);
+  assert.equal(sanitariaMin(maq(w,'M14')).total,120);
   assert.ok(w.s.paradas.some(p=>p.ot===ot.id&&p.tipo==='PREVENTIVA'),'La ventana llega a Planeamiento');
   w.hastaHora(ot.fecha,'06:05');assert.deepEqual(fases(maq(w,'M14')),['MANTENIMIENTO','LIBERACION_SANITARIA']);
   w.hasta(sumarDias(ot.fecha,1));
@@ -458,11 +459,11 @@ test('O31. Mantenimiento por condición: la advertencia adelanta el preventivo s
 });
 
 test('O32. Mantenimiento correctivo: la duración total es la suma de diagnóstico, espera, reparación, pruebas y liberación sanitaria',()=>{
-  for(const [g,h,diag] of [['LEVE',0.5,15],['MODERADA',2,30],['GRAVE',6,60],['CRITICA',12,60]]){
+  for(const [g,h,diag] of [['LEVE',1,15],['MODERADA',2,30],['GRAVE',4,45],['CRITICA',5,60]]){
     const w=mundo('normal');
     const ot=registrarParada(w.s,{activo:'M05',horas:h,motivo:`Prueba ${g}`,gravedad:g},{actor:'Prueba'});avanzarReloj(w.s,1);
     const a=maq(w,'M05'),f=Object.fromEntries(a.intervencion.fases.map(x=>[x.fase,x.fin-x.ini]));
-    assert.equal(ot.gravedad,g);assert.equal(f.DIAGNOSTICO,diag);assert.equal(f.REPARACION,h*60);assert.equal(f.LIBERACION_SANITARIA,75);
+    assert.equal(ot.gravedad,g);assert.equal(f.DIAGNOSTICO,diag);assert.equal(f.REPARACION,h*60);assert.equal(f.LIBERACION_SANITARIA,sanitariaMin(a,{limpieza:true}).total);
     assert.equal(a.intervencion.hasta-a.intervencion.desde,Object.values(f).reduce((t,x)=>t+x,0));
     if(g==='GRAVE'||g==='CRITICA')assert.ok(f.ESPERA_RECURSOS>0,'Repuesto especial'); else assert.equal(f.ESPERA_RECURSOS,undefined);
   }

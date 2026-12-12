@@ -54,7 +54,7 @@ test('Recorrido: la producción llega a recepción, pasa sola a cuarentena y el 
   const q=mv.filter(m=>m.tipo==='INGRESO'&&/cuarentena/i.test(m.motivo));
   assert.ok(q.length>0&&q.every(m=>m.desde.startsWith('REC-')&&m.hacia.startsWith('Q-INSP-')&&m.tarea),'De recepción a la zona de cuarentena, cada una con su tarea');
   const lote=w.lote('LT-UHT-1217');
-  assert.ok(['CUARENTENA','RECEPCION'].includes(lote.fase),'Todavía en evaluación: no hay decisión humana pendiente');
+  assert.ok(['CUARENTENA','RECEPCION'].includes(lote.fase)||lote.estado==='LIBERADO','En evaluación (menos de 1 h) o ya liberado por Calidad: no hay decisión humana pendiente');
   assert.equal(w.s.aprobaciones.filter(a=>a.estado==='PENDIENTE'&&a.tipo==='LOTE').length,0,'Nadie aprueba lotes a mano');
 });
 

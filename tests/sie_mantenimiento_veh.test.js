@@ -126,7 +126,7 @@ test('V5. Condición crítica: se retira la unidad y se abre un correctivo por c
   const fases=o.fases.map(f=>f.fase);
   assert.ok(fases.includes('DIAGNOSTICO')&&fases.includes('REPARACION')&&fases.includes('PRUEBAS_TECNICAS'));
   assert.equal(fases.at(-1),'LIBERACION_SANITARIA','CAM-005 lleva compartimento refrigerado: Calidad lo libera');
-  assert.equal(o.fases.at(-1).fin-o.fases.at(-1).ini,75,'revisión 15 + limpieza 45 + verificación 15');
+  assert.equal(o.fases.at(-1).fin-o.fases.at(-1).ini,120,'revisión 30 + limpieza 60 + verificación 30');
   provocarCondicionVeh(w.s,{unidad:'CAM-005',componente:'frio',nivel:'ADVERTENCIA'});
   assert.equal(otAbierta(w.s,'CAM-005','PREVENTIVA'),null,'con un correctivo en curso no se abre otra orden sobre la misma unidad');
 });
@@ -184,7 +184,7 @@ test('V8. Cisterna averiada: la leche en espera pasa a la otra cisterna sin cruz
   const propios=A().viajes.filter(v=>v.cisterna==='CIS-01'&&v.estado!=='CANCELADO').sort((a,b)=>a.saleAbs-b.saleAbs);
   for(let i=1;i<propios.length;i++)assert.ok(propios[i].saleAbs>=propios[i-1].saleAbs+2*propios[i-1].viajeMin,`${propios[i].id} sale después de que ${propios[i-1].id} regrese`);
   assert.equal(o.fases.at(-1).fase,'LIBERACION_SANITARIA');
-  assert.equal(o.fases.at(-1).fin-o.fases.at(-1).ini,75,'la cisterna toca la leche: revisión, limpieza y verificación de 75 min');
+  assert.equal(o.fases.at(-1).fin-o.fases.at(-1).ini,120,'la cisterna toca la leche: revisión, limpieza y verificación de 2 h');
   assert.equal(estadosVeh(w.s,U(w,'CIS-02')).sanitario,'PENDIENTE_DE_LIBERACION');
   const lib=o.fases.at(-1);
   w.hastaHora(w.s.hoy,'12:00');
@@ -258,13 +258,13 @@ test('V12. MTTR y distancia entre fallas se calculan solo con lo observado; con 
   assert.equal(st.costos.total,st.costos.correctivo+st.costos.preventivo);assert.ok(st.costos.correctivo>0,'costos acumulados');
 });
 
-test('V13. Preventivo de la cisterna: 3 h de mantenimiento y 30 min de liberación sanitaria, en la tarde para no cruzar los viajes de acopio',()=>{
+test('V13. Preventivo de la cisterna: 3 h de mantenimiento y 1 h de liberación sanitaria, en la tarde para no cruzar los viajes de acopio',()=>{
   const w=mundo('normal');
   const o=programarPreventivoVeh(w.s,'CIS-01',{motivo:'Prueba de calendario'});
   assert.ok(o);
   const [ini,fin]=o.bloqueo,dia=absDeFecha(w.s,o.fecha,0);
   assert.deepEqual(o.fases.map(f=>f.fase),['MANTENIMIENTO','LIBERACION_SANITARIA']);
-  assert.equal(o.fases[1].fin-o.fases[1].ini,30,'sin limpieza adicional: revisión 15 + verificación 15');
+  assert.equal(o.fases[1].fin-o.fases[1].ini,60,'sin limpieza adicional: revisión 30 + verificación 30');
   assert.ok(ini-dia>=720,'después de los viajes de la mañana');
   const viajes=acopio(w.s).viajes.filter(v=>v.cisterna==='CIS-01'&&v.estado==='PROGRAMADO');
   assert.ok(viajes.every(v=>v.liberaAbs<=ini||v.saleAbs>=fin),'ningún viaje de acopio queda dentro de la ventana');

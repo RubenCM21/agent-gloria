@@ -8,10 +8,11 @@ import {mundo,PEDIDO_300} from './sie_mundo.mjs';
 import {ejecutar} from '../lib/sie/motor.js';
 import {avanzarReloj,ponerReloj,tick,automatizar} from '../lib/sie/orquestador.js';
 import {empezarCuarentena,abrirExtraordinaria,bloqueoDirecto} from '../lib/sie/calidad.js';
-import {CALIDAD_CFG} from '../lib/sie/calidad_cfg.js';
+import {CALIDAD_CFG,cuarentenaMin,inspeccionMin} from '../lib/sie/calidad_cfg.js';
 import {fijarSemilla} from '../lib/sie/azar.js';
 import {absDe,absDeFecha,MIN_DIA} from '../lib/sie/reloj.js';
 import {registrarParada,ventanaOP} from '../lib/sie/planta.js';
+import {sanitariaMin} from '../lib/sie/mantenimiento.js';
 import {wes,lugarRack,ocupacionRack,ALMACENES_ACTIVOS} from '../lib/sie/wes.js';
 import {abrirIncidente,CATALOGO,menuIncidentes} from '../lib/sie/incidentes_wms.js';
 import {estadosFinancieros} from '../lib/sie/contabilidad.js';
@@ -30,7 +31,7 @@ function lotes(w,n,{prefijo='T',producto='PRD-001',maquinas=['M05']}={}){
   return ids;
 }
 const cuenta=(w,ids,f)=>ids.filter(id=>f(w.lote(id))).length;
-const evalMin=2*MIN_DIA;                                   // evaluación normal del UHT
+const evalMin=cuarentenaMin(60);                          // cuarentena de un lote de 60 cajas
 // Cota de ±3 desviaciones estándar para una proporción p sobre n sorteos.
 const cota=(n,p)=>{const m=n*p,d=3*Math.sqrt(n*p*(1-p));return [Math.max(0,Math.floor(m-d)),Math.ceil(m+d)];};
 const dentro=(x,[a,b],msg)=>assert.ok(x>=a&&x<=b,`${msg}: ${x} fuera de [${a}, ${b}]`);
@@ -47,7 +48,7 @@ test('Normal: 95 % de liberación directa y 5 % de inspección de rutina; la rut
   const log=logDe(w,ids,'NORMAL');
   assert.equal(log.length,N,'Un solo sorteo por lote, registrado con escenario, evento, lote, probabilidades y resultado');
   for(const x of log){assert.equal(x.evento,'Fin de la evaluación');assert.ok(x.hora&&x.fecha&&x.u>=0&&x.u<1);assert.ok(Math.abs(Object.values(x.probabilidades).reduce((a,b)=>a+b,0)-1)<1e-9);}
-  avanzarReloj(w.s,CALIDAD_CFG.inspeccionRutinaMin+5);
+  avanzarReloj(w.s,inspeccionMin(60)+5);
   assert.equal(cuenta(w,ids,l=>l.estado==='LIBERADO'),N,'El 100 % de las inspecciones de rutina sin incidencias termina liberado');
   assert.equal(cuenta(w,ids,l=>l.fase),0);
 });
@@ -63,7 +64,7 @@ test('Semilla: la misma semilla repite los sorteos y otra semilla los cambia',()
 test('Falla no grave sobre lotes en cuarentena: 95 % de bloqueo y 5 % de liberación; la evaluación normal se cancela',()=>{
   const w=mundo('normal'),N=600,ids=lotes(w,N,{prefijo:'F'});
   for(const id of ids)assert.ok(abrirExtraordinaria(w.s,w.lote(id),{escenario:'FALLA_MAQUINA',causa:'Falla no grave de prueba'}));
-  avanzarReloj(w.s,CALIDAD_CFG.inspeccionExtraordinariaMin+5);
+  avanzarReloj(w.s,inspeccionMin(60)+5);
   const bloqueados=cuenta(w,ids,l=>l.estado==='RETENIDO'),liberados=cuenta(w,ids,l=>l.estado==='LIBERADO');
   assert.equal(bloqueados+liberados,N);
   dentro(liberados,cota(N,0.05),'Liberaciones tras falla no grave (5 %)');
@@ -82,26 +83,26 @@ test('Falla sobre un lote que ya está en inspección: 100 % de bloqueo',()=>{
   const enInspeccion=ids.filter(id=>w.lote(id).fase==='INSPECCION');
   assert.ok(enInspeccion.length>=10,`Hace falta una muestra de lotes en inspección (hay ${enInspeccion.length})`);
   for(const id of enInspeccion)assert.ok(abrirExtraordinaria(w.s,w.lote(id),{escenario:'FALLA_MAQUINA',causa:'Falla sobre lote en inspección'}));
-  avanzarReloj(w.s,CALIDAD_CFG.inspeccionExtraordinariaMin+5);
+  avanzarReloj(w.s,inspeccionMin(60)+5);
   assert.equal(cuenta(w,enInspeccion,l=>l.estado==='RETENIDO'),enInspeccion.length,'Todos bloqueados: la rutina ya no puede liberar');
 });
 
 test('Falla grave: bloquea el 100 % de los lotes afectados que aún no se liberaron; un lote liberado o de otra máquina conserva su estado; la máquina vuelve sola',()=>{
   const w=mundo('normal'),N=120,ids=lotes(w,N,{prefijo:'G'}),[otra]=lotes(w,1,{prefijo:'GO',maquinas:['ACT-OTRA']}),[liberado]=lotes(w,1,{prefijo:'GL'});
   w.lote(liberado).estado='LIBERADO';w.lote(liberado).fase=null;
-  const ot=registrarParada(w.s,{activo:'M05',horas:6,motivo:'Falla grave de prueba'},{actor:'Prueba'});
+  const ot=registrarParada(w.s,{activo:'M05',horas:4,motivo:'Falla grave de prueba'},{actor:'Prueba'});
   avanzarReloj(w.s,1);
   const a=w.s.activos.find(x=>x.id==='M05');
   assert.equal(a.intervencion.gravedad,'GRAVE');
-  avanzarReloj(w.s,CALIDAD_CFG.inspeccionExtraordinariaMin+5);
+  avanzarReloj(w.s,inspeccionMin(60)+5);
   assert.equal(cuenta(w,ids,l=>l.estado==='RETENIDO'),N,'Falla grave: bloqueo seguro');
   assert.ok(logDe(w,ids,'FALLA_MAQUINA').every(x=>x.probabilidades.bloquear===1&&x.resultado==='bloquear'));
   assert.equal(w.lote(liberado).estado,'LIBERADO');
-  assert.equal(w.lote(otra).estado,'EN_INSPECCION','Una máquina distinta no afecta al lote');
+  assert.notEqual(w.lote(otra).estado,'RETENIDO','Una máquina distinta no bloquea el lote (sigue su ciclo normal)');
   assert.deepEqual(a.intervencion.fases.map(f=>f.fase),['DIAGNOSTICO','ESPERA_RECURSOS','REPARACION','PRUEBAS_TECNICAS','LIBERACION_SANITARIA'],'Falla grave: el repuesto especial se consigue con Abastecimiento');
   // Recuperación técnica y sanitaria: diagnóstico + espera de recursos + reparación + pruebas + liberación sanitaria (75 min con limpieza), sin intervención de nadie.
   const fs=Object.fromEntries(a.intervencion.fases.map(f=>[f.fase,f.fin-f.ini]));
-  assert.equal(fs.DIAGNOSTICO,60);assert.equal(fs.REPARACION,6*60);assert.equal(fs.PRUEBAS_TECNICAS,30);assert.equal(fs.LIBERACION_SANITARIA,75);
+  assert.equal(fs.DIAGNOSTICO,45);assert.equal(fs.REPARACION,4*60);assert.equal(fs.PRUEBAS_TECNICAS,30);assert.equal(fs.LIBERACION_SANITARIA,sanitariaMin(a,{limpieza:true}).total);
   avanzarReloj(w.s,a.intervencion.hasta-absDe(w.s)+5);
   assert.equal(a.intervencion,null,'La máquina vuelve a servicio sola');
   assert.equal(w.s.ordenesTrabajo.find(o=>o.id===ot.id).estado,'CERRADA');
@@ -132,7 +133,7 @@ test('Bloqueo directo: el lote se bloquea al 100 %; máquinas con problema 5 % /
   const elegidos=[];
   for(let i=0;i<N;i++){const r=bloqueoDirecto(w.s);assert.ok(r.ok,r.mensaje);elegidos.push(r.lote);}
   assert.equal(new Set(elegidos).size,N,'Cada lote se elige una sola vez');
-  avanzarReloj(w.s,CALIDAD_CFG.inspeccionExtraordinariaMin+5);
+  avanzarReloj(w.s,inspeccionMin(60)+5);
   assert.equal(cuenta(w,elegidos,l=>l.estado==='RETENIDO'),N,'Bloqueo directo: 100 %');
   const dist={};for(const x of logDe(w,elegidos,'BLOQUEO_DIRECTO').filter(x=>x.evento==='Máquinas con problema'))dist[x.resultado]=(dist[x.resultado]||0)+1;
   const c={0:0.05,1:0.94,3:0.01};                      // valores de la especificación, no de la configuración
@@ -170,7 +171,7 @@ test('Una causa extraordinaria manda sobre el flujo normal y gana la decisión m
   const aLiberar=ids.filter(id=>w.lote(id).calidad.previsto==='LIBERAR');
   assert.ok(aLiberar.length>=3,`Hace falta una muestra de lotes que iban a liberarse (hay ${aLiberar.length})`);
   for(const id of aLiberar)assert.ok(abrirExtraordinaria(w.s,w.lote(id),{escenario:'FALLA_MAQUINA',causa:'Segunda causa grave',grave:true}));
-  avanzarReloj(w.s,CALIDAD_CFG.inspeccionExtraordinariaMin+5);
+  avanzarReloj(w.s,inspeccionMin(60)+5);
   assert.equal(cuenta(w,aLiberar,l=>l.estado==='RETENIDO'),aLiberar.length,'La causa grave vuelve restrictiva la decisión final');
   for(const id of aLiberar)assert.ok(w.lote(id).calidad.causas.length===2,'Se guardan todas las causas');
   // Un lote ya decidido no se vuelve a sortear.
@@ -180,7 +181,7 @@ test('Una causa extraordinaria manda sobre el flujo normal y gana la decisión m
 // ---------- 5. Reloj, pausa, aceleración y persistencia ----------
 test('Avanzar de una vez o en pasos pequeños da exactamente el mismo resultado: ningún acontecimiento se pierde',()=>{
   const a=mundo('normal'),ids=lotes(a,150,{prefijo:'C'}),b={s:structuredClone(a.s)};
-  const total=evalMin+CALIDAD_CFG.inspeccionRutinaMin+30;
+  const total=evalMin+inspeccionMin(60)+30;
   avanzarReloj(a.s,total);
   for(let t=0;t<total;t+=180)avanzarReloj(b.s,Math.min(180,total-t));
   const firma=w=>JSON.stringify({log:w.s.calidadLog.map(x=>[x.lote,x.escenario,x.resultado,x.abs,x.u]),lotes:ids.map(id=>{const l=w.s.lotes.find(x=>x.id===id);return [l.estado,l.fase];}),abs:absDe(w.s)});
@@ -211,7 +212,7 @@ test('Persistencia: ubicaciones, tareas, agenda y secuencia de sorteos sobrevive
   const a=mundo('normal');
   a.hacer('nuevo_pedido',PEDIDO_300(a),'ejecutivo');a.decidir('DESCUENTO','APROBAR','Volumen');a.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   const ids=lotes(a,60,{prefijo:'S'});
-  avanzarReloj(a.s,evalMin-60);
+  avanzarReloj(a.s,evalMin-10);
   const copia=JSON.parse(JSON.stringify(a.s)),b={s:copia};
   for(const k of ['palets','movimientos'])assert.deepEqual(copia.wms[k],a.s.wms[k],`wms.${k} se conserva`);
   assert.deepEqual(wes(copia).tareas,wes(a.s).tareas);assert.deepEqual(wes(copia).agenda,wes(a.s).agenda);

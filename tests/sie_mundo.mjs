@@ -55,5 +55,5 @@ export function mundo(escenario='faltante'){
   };
   return w;
 }
-export const PEDIDO_300=w=>({lineas:[{producto:'PRD-001',cajas:300}],fecha:w.d(3),descuento:8,pago:'CREDITO'});
+export const PEDIDO_300=w=>({lineas:[{producto:'PRD-001',cajas:300}],fecha:w.d(2),descuento:8,pago:'CREDITO'});
 
