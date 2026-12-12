@@ -1278,3 +1278,12 @@ span.chip{cursor:default}
 .embudo button:hover{border-color:var(--azul)}
 .embudo .n{font:700 28px/1.1 var(--titulos);font-variant-numeric:tabular-nums}
 .embudo strong{font-size:14px}.embudo small{color:var(--gris);font-size:12px;line-height:1.35}
+
+/* ---------- Herramientas del chat ---------- */
+.chat-herr{display:flex;flex-direction:column;gap:8px;padding:10px 16px;border-bottom:1px solid var(--borde);background:var(--nata)}
+.chat-herr select{width:100%;padding:8px 10px;border:1px solid var(--borde);border-radius:8px;font-size:14px;background:#fff}
+.chat-acciones{display:flex;flex-wrap:wrap;gap:6px}
+.chat-acciones .boton[disabled]{opacity:.45;cursor:not-allowed}
+.chat-estado{font-size:13px;color:var(--gris)}
+.chat-estado summary{cursor:pointer;color:var(--azul-oscuro);font-weight:600}
+.chat-estado ul{margin:6px 0 0;padding-left:16px;display:grid;gap:2px}

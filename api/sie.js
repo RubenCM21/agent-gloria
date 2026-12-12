@@ -11,6 +11,8 @@ import {ROLES,hoyLima} from '../lib/sie/base.js';
 import {conSesion} from '../lib/sie/persistencia.js';
 import {vista} from '../lib/sie/vista.js';
 import {interpretarTurno,atender} from '../lib/sie/conversacion.js';
+import {gestionarConversacion} from '../lib/sie/conversacion_acciones.js';
+import {chatDe,idCliente} from '../lib/sie/conversaciones.js';
 import {avisarCliente} from '../lib/sie/avisos.js';
 import {redactarResumen,hechosDelCaso} from '../lib/sie/ia.js';
 import {genealogia} from '../lib/sie/planta.js';
@@ -47,19 +49,21 @@ export default async function handler(req,res){
     if(typeof sesion!=='string'||!UUID.test(sesion))falla('Sesión ausente o inválida. Recarga la página.',400);
     if(req.method==='GET'){
       const rol=rolValido(req.query?.rol||new URL(req.url,'http://x').searchParams.get('rol'));
+      const cliente=String(req.query?.cliente||new URL(req.url,'http://x').searchParams.get('cliente')||'').slice(0,40)||null;
       // Cada consulta es también el «reloj» del tiempo real: si un camión ya llegó a destino, el TMS registra la entrega y se guarda.
       const salida=await conSesion(sesion,s=>{
         // El reloj de simulación corre solo si está en marcha; lo que avanza sin guardarse se recalcula igual en la siguiente consulta.
         const copia=structuredClone(s);
         const migrada=!copia.actividad;                // una sesión guardada antes de la actividad automática se incorpora una sola vez
         if(migrada)activarActividad(copia);
-        if(tick(copia,Date.now())||migrada){avisarCliente(s,copia);return {estado:copia,salida:vista(copia,rol)};}
-        return {salida:vista(copia,rol)};
+        if(tick(copia,Date.now())||migrada){avisarCliente(s,copia);return {estado:copia,salida:vista(copia,rol,{cliente})};}
+        return {salida:vista(copia,rol,{cliente})};
       });
       return respuesta(res,200,{ok:true,vista:salida});
     }
     const cuerpo=typeof req.body==='string'?JSON.parse(req.body||'{}'):req.body||{};
     const {accion,params={},idem=null}=cuerpo,rol=rolValido(cuerpo.rol);
+    const cliente=typeof (cuerpo.cliente??params.cliente)==='string'?String(cuerpo.cliente??params.cliente).slice(0,40):null;
     if(typeof accion!=='string')falla('Falta la acción.');
     if(JSON.stringify(cuerpo).length>60000)falla('Solicitud demasiado grande.',413);
 
@@ -69,8 +73,15 @@ export default async function handler(req,res){
         // Reinicio explícito: conserva los parámetros de la actividad automática (semilla y configuración) salvo que se indiquen otros.
         // «Reiniciar» vuelve al escenario operativo de hoy con el reloj en la hora real. Los escenarios guiados de laboratorio siguen disponibles por nombre.
         const s=params.escenario&&ESCENARIOS[params.escenario]&&params.escenario!=='libre'?nuevaSesion(escenario,{auto:true,hoy:hoyLima(),semilla:params.semilla??previo?.actividad?.semilla}):escenarioOperativo();
-        return {estado:s,salida:vista(s,rol)};});
+        return {estado:s,salida:vista(s,rol,{cliente})};});
       return respuesta(res,200,{ok:true,vista:salida});
+    }
+    if(accion==='conversacion'){
+      // Nueva conversación, nueva negociación o cancelar la cotización: acciones explícitas, siempre sobre UN cliente.
+      const modo=String(params.modo||'');
+      if(!['nueva_conversacion','nueva_negociacion','cancelar_cotizacion'].includes(modo))falla('Acción de conversación desconocida.');
+      const salida=await conSesion(sesion,s=>{const r=gestionarConversacion(s,{cliente,modo});return {estado:r.estado,salida:{vista:vista(r.estado,rol,{cliente:r.cliente}),respuesta:r.respuesta}};});
+      return respuesta(res,200,{ok:true,...salida});
     }
     if(accion==='chat'){
       const mensaje=typeof params.mensaje==='string'?params.mensaje.trim():'';
@@ -80,17 +91,18 @@ export default async function handler(req,res){
       const idem=typeof params.idem==='string'&&/^[\w-]{8,64}$/.test(params.idem)?params.idem:null;
       let salida=null;
       for(let intento=0;intento<3&&!salida;intento++){
-        const previo=await conSesion(sesion,s=>({salida:{chat:s.chat.length,repetido:idem&&s.chatIdem?.[idem]?true:false}}));
-        if(previo.repetido){salida=await conSesion(sesion,s=>({salida:{vista:vista(s,rol),respuesta:s.chatIdem[idem],repetido:true}}));break;}
+        const previo=await conSesion(sesion,s=>({salida:{repetido:idem&&s.chatIdem?.[idem]?true:false}}));
+        if(previo.repetido){salida=await conSesion(sesion,s=>({salida:{vista:vista(s,rol,{cliente}),respuesta:s.chatIdem[idem],repetido:true}}));break;}
         const antes=await conSesion(sesion,s=>({salida:s}));
-        const turno=await interpretarTurno(antes,mensaje);
+        const turno=await interpretarTurno(antes,mensaje,{cliente});
+        const largo=chatDe(antes,cliente).length;
         // Si la negociación avanzó mientras la IA interpretaba (otro mensaje u otra pestaña), se interpreta de nuevo contra el estado vigente.
         salida=await conSesion(sesion,s=>{
-          if(idem&&s.chatIdem?.[idem])return {salida:{vista:vista(s,rol),respuesta:s.chatIdem[idem],repetido:true}};
-          if(s.chat.length!==antes.chat.length&&intento<2)return {salida:null};
-          const r=atender(s,mensaje,turno);
+          if(idem&&s.chatIdem?.[idem])return {salida:{vista:vista(s,rol,{cliente}),respuesta:s.chatIdem[idem],repetido:true}};
+          if(chatDe(s,cliente).length!==largo&&intento<2)return {salida:null};
+          const r=atender(s,mensaje,turno,{cliente:idCliente(s,cliente)});
           if(idem){const m=r.estado.chatIdem||(r.estado.chatIdem={});m[idem]=r.respuesta;const k=Object.keys(m);if(k.length>40)delete m[k[0]];}
-          return {estado:r.estado,salida:{vista:vista(r.estado,rol),respuesta:r.respuesta}};});
+          return {estado:r.estado,salida:{vista:vista(r.estado,rol,{cliente}),respuesta:r.respuesta}};});
       }
       if(!salida)falla('La conversación cambió mientras se procesaba tu mensaje. Vuelve a enviarlo.',409);
       return respuesta(res,200,{ok:true,...salida});
@@ -128,7 +140,7 @@ export default async function handler(req,res){
       const r=ejecutar(s,{accion,params,rol,idem});
       if(r.ok&&rol!=='cliente'&&!r.pendiente&&!r.duplicado)avisarCliente(s,r.estado);
       return {estado:r.estado,salida:{ok:r.ok,error:r.error,regla:r.regla,mensaje:r.mensaje,pendiente:r.pendiente,duplicado:r.duplicado,reintentos:r.reintentos||undefined,
-        resultado:accion==='enviar_solicitud'?r.resultado:undefined,vista:vista(r.estado,rol)}};
+        resultado:accion==='enviar_solicitud'?r.resultado:undefined,vista:vista(r.estado,rol,{cliente})}};
     });
     respuesta(res,200,salida);
   }catch(err){

@@ -15,10 +15,12 @@ const el={barra:$('#barra'),cab:$('#cabecera'),main:$('#contenido'),chat:$('#cha
 const uuid=()=>crypto.randomUUID?.()??'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
 const guardado={leer(k){try{return localStorage.getItem(k);}catch{return null;}},escribir(k,v){try{localStorage.setItem(k,v);}catch{/* navegación privada: solo dura la pestaña */}}};
 const sesion=guardado.leer('sie-sesion')||uuid();guardado.escribir('sie-sesion',sesion);
+const clienteGuardado=guardado.leer('sie-cliente')||null;
 
-const S={v:null,ocupado:false,ultimo:null,chatAbierto:false,menu:false,vistosChat:0,ref:null,diferida:null,ultimaInterna:'#/',
+const S={cliente:null,v:null,ocupado:false,ultimo:null,chatAbierto:false,menu:false,vistosChat:0,ref:null,diferida:null,ultimaInterna:'#/',
   ui:{caso:null,etapa:'',genealogia:null,resumen:null,resumiendo:false,filtroAgente:'',filtroNivel:'',filtroCaso:'',todo:false,lab:{}}};
 
+S.cliente=clienteGuardado;
 const ruta=()=>{const [nombre='',param=null]=location.hash.replace(/^#\/?/,'').split('/');return {nombre:nombre||'torre',param};};
 const rolVista=()=>ruta().nombre==='cliente'?'cliente':'ejecutivo';
 const quien=def=>def;
@@ -33,8 +35,8 @@ async function pedir(cuerpo){
   const mi=nuevaSecuencia();
   const control=new AbortController(),reloj=setTimeout(()=>control.abort(),45000);
   try{
-    const r=await fetch(cuerpo?'/api/sie':`/api/sie?rol=${rolVista()}`,{method:cuerpo?'POST':'GET',cache:'no-store',signal:control.signal,
-      headers:{'x-demo-session':sesion,...(cuerpo?{'content-type':'application/json'}:{})},body:cuerpo?JSON.stringify(cuerpo):undefined});
+    const r=await fetch(cuerpo?'/api/sie':`/api/sie?rol=${rolVista()}${S.cliente?`&cliente=${encodeURIComponent(S.cliente)}`:''}`,{method:cuerpo?'POST':'GET',cache:'no-store',signal:control.signal,
+      headers:{'x-demo-session':sesion,...(cuerpo?{'content-type':'application/json'}:{})},body:cuerpo?JSON.stringify(S.cliente&&!cuerpo.cliente?{...cuerpo,cliente:S.cliente}:cuerpo):undefined});
     const d=await r.json().catch(()=>({ok:false,error:`El servidor respondió ${r.status} sin datos.`}));
     d._seq=mi;
     return d;
@@ -47,8 +49,9 @@ function fijarRef(vista){const r=vista.reloj;S.ref={sim:vista.ahora,real:Date.no
 S.simAhora=()=>S.ref?S.ref.sim+(Date.now()-S.ref.real)*S.ref.k:Date.now();
 // La conversación se respalda en este navegador: si el servidor devolviera una sesión nueva (reinicio), el chat no desaparece en silencio:
 // se sigue viendo lo escrito y un aviso explica por qué ya no está activo.
-const CLAVE_CHAT=`sie-chat-${sesion}`;
+const claveChat=v=>`sie-chat-${sesion}-${v?.conversacion?.cliente||S.cliente||'CLI-LA-001'}`;
 function resguardarChat(v){
+  const CLAVE_CHAT=claveChat(v);
   if(v.chat?.length){guardado.escribir(CLAVE_CHAT,JSON.stringify(v.chat.slice(-60).map(({rol,texto,fecha})=>({rol,texto,fecha}))));return;}
   let previo=null;try{previo=JSON.parse(guardado.leer(CLAVE_CHAT)||'null');}catch{previo=null;}
   if(!previo?.length)return;
@@ -225,7 +228,7 @@ function pintarCabecera(){
       ${cli?'':`<button class="boton chico" data-evento="uno" ${v.reloj?.proximo?`title="Salta a ${fecha(v.reloj.proximo.fecha)} ${v.reloj.proximo.hora}: lo siguiente que ocurre"`:'disabled title="No hay nada programado"'}>${icono('jugar')}Próximo evento</button><button class="boton suave chico" data-evento="entrega" title="Corre evento por evento hasta que el último pedido confirmado queda entregado">Hasta la entrega</button><button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button><button class="boton suave chico" data-puntos title="Guardar el estado y volver a él después">Puntos${v.puntos?.length?` <small>${v.puntos.length}</small>`:''}</button>`}</div>
     <button class="boton boton-chat" data-chat="${S.chatAbierto?'cerrar':'abrir'}" aria-expanded="${S.chatAbierto}">${icono('chat')}<span>Chat<span class="largo"> del cliente</span></span>${nuevos&&!S.chatAbierto?`<b class="contador">${nuevos}</b>`:''}</button>
     <div class="cab-sim"><span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
-    <button class="boton suave chico" data-reiniciar title="Borra la simulación de este navegador y empieza de cero">Reiniciar</button></div>`;
+    <button class="boton suave chico" data-reiniciar title="Reinicio completo: borra toda la simulación y empieza de cero (chats, cotizaciones y pedidos)">Reinicio completo</button></div>`;
   void r;
 }
 
@@ -241,6 +244,8 @@ function mensajeChat(m,ultimo){
     ${ultimo&&m.sugerencias?.length?`<div class="sugerencias">${m.sugerencias.map(s=>`<button data-decir="${esc(s)}">${esc(s)}</button>`).join('')}</div>`:''}
   </li>`;
 }
+const NOMBRE_CONDICION={productos:'Productos',fecha:'Fecha',opcion:'Propuesta de entrega',horario:'Horario de recepción',direccion:'Dirección',pago:'Forma de pago',precio:'Precio',confirmacion_final:'Confirmación final'};
+const estadoNegociacionTexto=e=>({SIN_COTIZACION:'sin cotización',NEGOCIACION_ABIERTA:'abierta',CONDICIONES_PENDIENTES:'con condiciones por confirmar',RESUMEN_PRESENTADO:'con resumen final presentado',CONFIRMACION_FINAL:'con confirmación final',PEDIDO_REGISTRADO:'con pedido registrado',CANCELADA:'cancelada'}[e]||e);
 function pintarChat(borrador){
   el.chat.hidden=!S.chatAbierto;
   document.body.classList.toggle('con-chat',S.chatAbierto);
@@ -249,9 +254,21 @@ function pintarChat(borrador){
   S.vistosChat=v.chat.filter(m=>m.rol==='agente').length;
   const lista=v.chat.length?v.chat.map((m,i)=>mensajeChat(m,i===v.chat.length-1&&!S.pendienteChat)).join(''):
     mensajeChat({rol:'agente',texto:'Hola, soy el asistente comercial. Dime qué leche necesitas, cuántas cajas y para qué día.',sugerencias:['¿Qué leches tienen y a qué precio?']},true);
-  el.chat.innerHTML=`<header><div><h2>Chat de La Alameda</h2><p>Tu asesor comercial te atiende aquí.</p>${iaEstadoHtml()}</div><button class="cerrar" data-chat="cerrar" aria-label="Cerrar el chat">${icono('cerrar')}</button></header>
+  const conv=v.conversacion||{},cli=(conv.clientes||[]).find(c=>c.id===conv.cliente),neg=conv.negociacion||{};
+  const hayCotizacion=!!neg.caso&&!['SIN_COTIZACION','PEDIDO_REGISTRADO','CANCELADA'].includes(neg.estado);
+  el.chat.innerHTML=`<header><div><h2>Chat de ${esc(cli?.nombre||'La Alameda')}</h2><p>Tu asesor comercial te atiende aquí.</p>${iaEstadoHtml()}</div><button class="cerrar" data-chat="cerrar" aria-label="Cerrar el chat">${icono('cerrar')}</button></header>
+    <div class="chat-herr">
+      ${(conv.clientes||[]).length>1?`<label class="oculto" for="quien">Cliente que conversa</label>
+      <select id="quien" data-cliente aria-label="Cliente que conversa">${(conv.clientes||[]).map(c=>`<option value="${esc(c.id)}" ${c.id===conv.cliente?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select>`:''}
+      <div class="chat-acciones" role="group" aria-label="Acciones de la conversación">
+        <button class="boton suave chico" data-conv="nueva_conversacion" title="Empieza un chat limpio. La negociación abierta se conserva.">Nueva conversación</button>
+        <button class="boton suave chico" data-conv="nueva_negociacion" title="Deja sin efecto la cotización abierta y empieza otra.">Nueva negociación</button>
+        <button class="boton suave chico" data-conv="cancelar_cotizacion" ${hayCotizacion?'':'disabled'} title="Cancela la cotización abierta y libera sus reservas.">Cancelar cotización</button>
+      </div>
+      ${neg.caso?`<details class="chat-estado"><summary>Negociación ${esc(estadoNegociacionTexto(neg.estado))}</summary><ul>${(neg.condiciones||[]).map(k=>`<li><b>${esc(NOMBRE_CONDICION[k.id]||k.id)}</b>: ${esc(k.estado)}${k.version>1?` · v${k.version}`:''}</li>`).join('')}</ul></details>`:''}
+    </div>
     <ol class="mensajes" aria-live="polite">${lista}${S.pendienteChat?`<li class="msg cliente"><div class="burbuja">${esc(S.pendienteChat)}</div></li><li class="msg agente"><div class="burbuja escribiendo" aria-label="Escribiendo"><i></i><i></i><i></i></div></li>`:''}</ol>
-    <form data-forma="chat"><label class="oculto" for="mensaje">Mensaje del cliente</label><textarea id="mensaje" name="mensaje" rows="2" maxlength="600" placeholder="Escribe como Marcela, de La Alameda">${esc(typeof borrador==='string'?borrador:previo||'')}</textarea>
+    <form data-forma="chat"><label class="oculto" for="mensaje">Mensaje del cliente</label><textarea id="mensaje" name="mensaje" rows="2" maxlength="600" placeholder="Escribe como ${esc(cli?.nombre||'La Alameda')}">${esc(typeof borrador==='string'?borrador:previo||'')}</textarea>
       <button class="boton" ${S.pendienteChat?'disabled':''} aria-label="Enviar">${icono('enviar')}</button></form>`;
   if(enfocado){const n=el.chat.querySelector('textarea');n.focus();if(cursor!=null)n.setSelectionRange(cursor,cursor);}
   const ol=el.chat.querySelector('.mensajes');
@@ -441,8 +458,8 @@ async function laboratorio(nombre,f){
 }
 
 function reiniciar(){
-  confirmar('Reiniciar la simulación','Se borra la simulación actual de este navegador y empieza de cero.','Reiniciar',async()=>{
-    guardado.escribir(CLAVE_CHAT,'[]');
+  confirmar('Reinicio completo','Se borra TODA la simulación (los chats de todos los clientes, las cotizaciones y los pedidos) y empieza de cero. Para empezar solo un chat nuevo usa «Nueva conversación».','Reiniciar todo',async()=>{
+    guardado.escribir(claveChat(S.v),'[]');
     S.ui={...S.ui,caso:null,etapa:'',genealogia:null,resumen:null,lab:{},filtroAgente:'',filtroNivel:'',filtroCaso:''};S.ultimo=null;S.vistosChat=0;S.diferida=null;
     const d=await accionar('reiniciar',{escenario:'libre'},'ejecutivo',{mensaje:false});
     if(d.ok){avisar('Simulación reiniciada','bien');if(location.hash&&location.hash!=='#/'&&ruta().nombre!=='cliente'){S.ultimaInterna='#/';location.hash='#/';}}
@@ -466,6 +483,12 @@ document.addEventListener('click',async e=>{
   if(d.menu!==undefined){S.menu=!S.menu;return pintar();}
   if(d.cerrar!==undefined)return cerrarHoja();
   if(d.chat){S.chatAbierto=d.chat==='abrir';pintarChat();pintarCabecera();if(S.chatAbierto)el.chat.querySelector('textarea').focus();return;}
+  if(d.conv){
+    const textos={nueva_conversacion:['Nueva conversación','Empieza un chat limpio. Tu negociación abierta, tus cotizaciones y tus pedidos se conservan; el chat anterior queda en el historial.','Empezar'],
+      nueva_negociacion:['Nueva negociación','Se deja sin efecto la cotización abierta (sin pedido) y se empieza otra. Las reservas temporales se liberan.','Empezar otra'],
+      cancelar_cotizacion:['Cancelar la cotización','Se cancela la cotización abierta y se liberan sus reservas. No se registra ningún pedido.','Cancelar cotización']}[d.conv];
+    return confirmar(textos[0],textos[1],textos[2],async()=>{const r=await accionar('conversacion',{modo:d.conv},'cliente',{mensaje:false});if(r?.ok)avisar(`${textos[0]}: listo.`,'bien');});
+  }
   if(d.decidir)return hojaDecision(d.decidir);
   if(d.evento)return accionar('reloj_evento',d.evento==='entrega'?{hasta:'entrega'}:{},'sistema',{mensaje:false}).then(r=>{if(r.ok){const t=textoReloj();avisar(d.evento==='entrega'?`Entregado: hoy es ${fecha(t.fecha)} ${t.hora}`:`Ahora es ${fecha(t.fecha)} ${t.hora}`,'info');}});
   if(d.avanzar==='hora')return accionar('reloj_avanzar',{minutos:60},'sistema',{mensaje:false});
@@ -566,6 +589,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.matches('[data-cliente]')){S.cliente=t.value;guardado.escribir('sie-cliente',S.cliente);S.vistosChat=0;S.pendienteChat=null;S.ui.caso=null;cargar();return;}
   if(t.matches('[data-velocidad]')){accionar('reloj_estado',{vel:Number(t.value)||60},'sistema',{mensaje:false});return;}
   if(t.matches('[data-caso]')){S.ui.caso=t.value;S.ui.etapa='';return pintarContenido();}
   if(t.matches('[data-filtro]')){S.ui[t.dataset.filtro]=t.value;return pintarContenido();}

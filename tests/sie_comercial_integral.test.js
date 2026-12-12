@@ -132,3 +132,15 @@ test('Persistencia: un cambio de versión o de día migra la sesión y no la rei
   assert.equal(n.reinicio,undefined);
   assert.equal(migrar(null),null);
 });
+
+test('Sesión sin uso: al cambiar la versión recibe el escenario nuevo; con conversación se conserva',async()=>{
+  const {vigente}=await import('../lib/sie/persistencia.js');
+  const {escenarioOperativo}=await import('../lib/sie/escenario.js');
+  const {VERSION}=await import('../lib/sie/maestro.js');
+  const vieja=escenarioOperativo();vieja.version=VERSION-1;
+  const nueva=vigente(vieja);
+  assert.notEqual(nueva,vieja,'Sin uso: se renueva');assert.equal(nueva.version,VERSION);assert.equal(nueva.migraciones.at(-1).renovada,true);
+  const usada=escenarioOperativo();usada.version=VERSION-1;usada.chat=[{rol:'cliente',texto:'hola'}];
+  const m=vigente(usada);
+  assert.equal(m,usada,'Con conversación: se migra la misma sesión');assert.equal(m.chat.length,1);assert.equal(m.version,VERSION);
+});
