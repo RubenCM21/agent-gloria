@@ -15,8 +15,8 @@ function enElPiso(cajas=100){
   w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas}],fecha:w.d(3),pago:'CONTADO'},'ejecutivo');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('enviar_solicitud',{},'cliente');
-  // Llegar al día de la entrega sin completar el trabajo de piso a la fuerza: el reloj lo hace a su ritmo.
-  const r=ejecutar(w.s,{accion:'reloj_hasta',params:{fecha:w.d(3),hora:'00:30'},rol:'sistema'});w.s=r.estado;assert.ok(r.ok,r.error);
+  // Llegar a la víspera de la entrega (el piso prepara desde las 20:00) sin completar el trabajo a la fuerza: el reloj lo hace a su ritmo.
+  const r=ejecutar(w.s,{accion:'reloj_hasta',params:{fecha:w.d(2),hora:'20:01'},rol:'sistema'});w.s=r.estado;assert.ok(r.ok,r.error);
   return w;
 }
 const coherente=s=>{for(const l of s.lotes.filter(x=>!s.almacenes.find(a=>a.id===x.almacen)?.archivado))assert.equal(suma(s.wms.palets.filter(p=>p.lote===l.id),p=>p.cajas),l.cajas,`El lote ${l.id} y sus paletas deben coincidir`);};
@@ -26,7 +26,8 @@ test('El día de la entrega el piso trabaja por tareas con hora, y el camión es
   assert.ok(e.piso,'Se crea el plan de piso');
   assert.deepEqual(e.piso.tareas.map(t=>t.tipo),['PICKING','PACKING','VERIFICACION','MUELLE','CARGA']);
   assert.notEqual(e.estado,'EN_RUTA','No sale con la carga a medias');
-  assert.ok(e.piso.tareas.every((t,i,a)=>t.fin===t.ini+t.min&&(!i||t.ini===a[i-1].fin)&&t.finAbs-t.iniAbs===t.min),'Las tareas son consecutivas');
+  // Picking, packing, verificación y muelle van seguidas desde la víspera; la carga espera la hora del camión.
+  assert.ok(e.piso.tareas.every((t,i,a)=>t.fin===t.ini+t.min&&(!i||t.ini===a[i-1].fin||(t.tipo==='CARGA'&&t.ini>=a[i-1].fin))&&t.finAbs-t.iniAbs===t.min),'Las tareas son consecutivas');
   assert.ok(e.piso.duracion>=30,'No es instantáneo');
   const [pk,...resto]=e.piso.tareas;
   // Antes de que empiece el picking no hay nada hecho.

@@ -4,7 +4,7 @@ import {ESCENARIOS} from '../lib/sie/maestro.js';
 import {nuevaSesion,tick} from '../lib/sie/orquestador.js';
 import {ejecutar} from '../lib/sie/motor.js';
 import {activarActividad} from '../lib/sie/actividad.js';
-import {escenarioOperativo} from '../lib/sie/escenario.js';
+import {escenarioOperativo,reiniciarAlameda} from '../lib/sie/escenario.js';
 import {traza} from '../lib/sie/torre.js';
 import {responder} from '../lib/sie/asistente.js';
 import {ROLES,hoyLima} from '../lib/sie/base.js';
@@ -72,7 +72,9 @@ export default async function handler(req,res){
       const salida=await conSesion(sesion,previo=>{
         // Reinicio explícito: conserva los parámetros de la actividad automática (semilla y configuración) salvo que se indiquen otros.
         // «Reiniciar» vuelve al escenario operativo de hoy con el reloj en la hora real. Los escenarios guiados de laboratorio siguen disponibles por nombre.
-        const s=params.escenario&&ESCENARIOS[params.escenario]&&params.escenario!=='libre'?nuevaSesion(escenario,{auto:true,hoy:hoyLima(),semilla:params.semilla??previo?.actividad?.semilla}):escenarioOperativo();
+        // «Reiniciar» borra solo el caso de La Alameda y deja todo lo demás donde iba; «todo» rearma el día completo.
+        const s=params.escenario&&ESCENARIOS[params.escenario]&&params.escenario!=='libre'?nuevaSesion(escenario,{auto:true,hoy:hoyLima(),semilla:params.semilla??previo?.actividad?.semilla})
+          :params.todo===true?escenarioOperativo():reiniciarAlameda(previo);
         return {estado:s,salida:vista(s,rol,{cliente})};});
       return respuesta(res,200,{ok:true,vista:salida});
     }
@@ -85,6 +87,8 @@ export default async function handler(req,res){
     }
     if(accion==='chat'){
       const mensaje=typeof params.mensaje==='string'?params.mensaje.trim():'';
+      // Ubicación elegida en el mapa del chat: dirección y coordenadas (se validan en el servidor).
+      const u=params.ubicacion,ubicacion=u&&typeof u==='object'&&typeof u.direccion==='string'&&Array.isArray(u.punto)&&u.punto.length===2?{direccion:u.direccion.trim().slice(0,160),punto:u.punto.map(Number)}:null;
       if(!mensaje||mensaje.length>600)falla('Escribe un mensaje de hasta 600 caracteres.');
       // La llamada a la IA se hace fuera de la transacción; las reglas se aplican sobre el estado vigente.
       // Cada mensaje trae su identificador: si llega dos veces (doble clic, reintento por lentitud) se procesa una sola vez y se devuelve el mismo resultado.
@@ -100,7 +104,7 @@ export default async function handler(req,res){
         salida=await conSesion(sesion,s=>{
           if(idem&&s.chatIdem?.[idem])return {salida:{vista:vista(s,rol,{cliente}),respuesta:s.chatIdem[idem],repetido:true}};
           if(chatDe(s,cliente).length!==largo&&intento<2)return {salida:null};
-          const r=atender(s,mensaje,turno,{cliente:idCliente(s,cliente)});
+          const r=atender(s,mensaje,turno,{cliente:idCliente(s,cliente),ubicacion});
           if(idem){const m=r.estado.chatIdem||(r.estado.chatIdem={});m[idem]=r.respuesta;const k=Object.keys(m);if(k.length>40)delete m[k[0]];}
           return {estado:r.estado,salida:{vista:vista(r.estado,rol,{cliente}),respuesta:r.respuesta}};});
       }

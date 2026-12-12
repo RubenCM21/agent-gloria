@@ -12,7 +12,8 @@ const invariantes=w=>{
     assert.equal(p.reduce((t,x)=>t+x.cajas,0),l.cajas,`Las paletas de ${l.id} suman sus cajas`);
     assert.ok(p.every(x=>x.cajas>0&&x.cajas<=x.capacidad),'Ninguna paleta pasa su capacidad');
   }
-  const usadas=v.palets.map(p=>`${p.almacen}|${p.ubicacion}`);
+  // «DESPACHO» es la puerta del camión (carga ya hecha), no una posición de almacenaje: ahí pueden esperar varias paletas de la misma entrega.
+  const usadas=v.palets.filter(p=>p.ubicacion!=='DESPACHO').map(p=>`${p.almacen}|${p.ubicacion}`);
   assert.equal(new Set(usadas).size,usadas.length,'Una posición alberga una sola paleta');
   assert.equal(new Set(v.palets.map(p=>p.id)).size,v.palets.length,'Cada HU es única');
   return v;
@@ -47,9 +48,11 @@ test('Recorrido: la producción llega a recepción, pasa sola a cuarentena y el 
   const w=mundo();llevarAD4(w);
   w.hasta(w.d(2));
   const v=invariantes(w);
-  const nuevas=v.palets.filter(p=>p.lote==='LT-UHT-1217');
-  assert.equal(nuevas.length,6,'350 cajas = 6 paletas (5 de 60 y una de 50)');
   const mv=v.movimientos.filter(m=>m.lote==='LT-UHT-1217');
+  // Llegan 6 paletas de producción (el picking de la víspera puede después partir una para la entrega siguiente).
+  const llegadas=new Set(mv.filter(m=>m.tipo==='INGRESO'&&/Producción OP-UHT-1217/.test(m.motivo)).map(m=>m.hu));
+  assert.equal(llegadas.size,6,'350 cajas = 6 paletas (5 de 60 y una de 50)');
+  assert.equal(v.palets.filter(p=>p.lote==='LT-UHT-1217').reduce((t,p)=>t+p.cajas,0),w.lote('LT-UHT-1217').cajas);
   assert.ok(mv.some(m=>m.tipo==='INGRESO'&&/Producción OP-UHT-1217/.test(m.motivo)),'El ingreso cita la orden de producción');
   const q=mv.filter(m=>m.tipo==='INGRESO'&&/cuarentena/i.test(m.motivo));
   assert.ok(q.length>0&&q.every(m=>m.desde.startsWith('REC-')&&m.hacia.startsWith('Q-INSP-')&&m.tarea),'De recepción a la zona de cuarentena, cada una con su tarea');

@@ -118,29 +118,28 @@ test('Una dirección inválida se rechaza y la nueva se confirma',async()=>{
   assert.equal(x.caso().destino.confirmada,true);
 });
 
-test('Persistencia: un cambio de versión o de día migra la sesión y no la reinicia',async()=>{
-  const x=sesion();
-  await x.dice('quiero 100 cajas de leche UHT para el 18 de diciembre');
-  const s=structuredClone(x.s());
-  s.version=VERSION-1;
-  if(s.base)s.base.diaReal='2020-01-01';
-  const n=vigente(s);
+test('Persistencia: durante el día la sesión se conserva; a medianoche (día real nuevo) todo vuelve al escenario inicial',async()=>{
+  const {escenarioOperativo}=await import('../lib/sie/escenario.js');
+  const s=escenarioOperativo();s.chat=[{rol:'cliente',texto:'quiero 100 cajas de leche UHT'}];
+  const m=vigente(structuredClone(s));
+  assert.equal(m.chat.length,1,'El mismo día la conversación sigue igual');
+  assert.equal(m.reinicio,undefined);
+  const ayer=structuredClone(s);ayer.base.diaReal='2020-01-01';
+  const n=vigente(ayer);
   assert.equal(n.version,VERSION);
-  assert.equal(n.chat.length,s.chat.length,'La conversación sigue igual');
-  assert.equal(n.casos.length,s.casos.length);
-  assert.deepEqual(n.casos.at(-1).lineas,s.casos.at(-1).lineas);
-  assert.equal(n.reinicio,undefined);
+  assert.equal(n.chat.length,0,'A medianoche el caso de La Alameda empieza limpio');
+  assert.match(n.reinicio.motivo,/medianoche/);
   assert.equal(migrar(null),null);
 });
 
-test('Sesión sin uso: al cambiar la versión recibe el escenario nuevo; con conversación se conserva',async()=>{
+test('Una sesión de una versión anterior al plan de 24 h se rearma con el escenario nuevo (con o sin conversación)',async()=>{
   const {vigente}=await import('../lib/sie/persistencia.js');
   const {escenarioOperativo}=await import('../lib/sie/escenario.js');
   const {VERSION}=await import('../lib/sie/maestro.js');
-  const vieja=escenarioOperativo();vieja.version=VERSION-1;
+  const vieja=escenarioOperativo();vieja.version=8;
   const nueva=vigente(vieja);
-  assert.notEqual(nueva,vieja,'Sin uso: se renueva');assert.equal(nueva.version,VERSION);assert.equal(nueva.migraciones.at(-1).renovada,true);
-  const usada=escenarioOperativo();usada.version=VERSION-1;usada.chat=[{rol:'cliente',texto:'hola'}];
+  assert.notEqual(nueva,vieja);assert.equal(nueva.version,VERSION);assert.equal(nueva.migraciones.at(-1).renovada,true);
+  const usada=escenarioOperativo();usada.version=8;usada.chat=[{rol:'cliente',texto:'hola'}];
   const m=vigente(usada);
-  assert.equal(m,usada,'Con conversación: se migra la misma sesión');assert.equal(m.chat.length,1);assert.equal(m.version,VERSION);
+  assert.notEqual(m,usada);assert.equal(m.chat.length,0);assert.match(m.reinicio.motivo,/se actualizó el sistema/);
 });

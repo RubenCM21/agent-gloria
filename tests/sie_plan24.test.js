@@ -1,0 +1,179 @@
+// Flujo pedido por el cliente: plan de producción de 24 h (OP de clientes fijas y OP libres), cotización Comercial ↔ Almacén ↔ Planeamiento,
+// OP nueva cuando no alcanza, camión según la política del TMS, ubicación exacta en el mapa, recordatorios de crédito y reinicios.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../lib/sie/orquestador.js';
+import {escenarioOperativo,reiniciarAlameda,PLAN24} from '../lib/sie/escenario.js';
+import {avanzarReloj} from '../lib/sie/orquestador.js';
+import {atender,interpretarTurno} from '../lib/sie/conversacion.js';
+import {atp,capacidad} from '../lib/sie/planeamiento.js';
+import {elegirCamion,paradaDe} from '../lib/sie/tms_plan.js';
+import {tms} from '../lib/sie/tms_flota.js';
+import {recordatoriosCobranza} from '../lib/sie/finanzas.js';
+import {chatDe} from '../lib/sie/conversaciones.js';
+import {vigente} from '../lib/sie/persistencia.js';
+import {sumarDias} from '../lib/sie/base.js';
+
+const HOY='2026-12-12';   // sábado: el lunes 14 es el primer día de entrega
+const ALA='CLI-LA-001';
+const base=(minuto=600)=>escenarioOperativo({hoy:HOY,minuto});
+function chat(s0){
+  let s=s0;const desde=s.eventos.length;
+  const dice=async(m,ubicacion=null)=>{const r=atender(s,m,await interpretarTurno(s,m,{cliente:ALA}),{cliente:ALA,ubicacion});s=r.estado;return r.respuesta.texto;};
+  return {dice,s:()=>s,caso:()=>s.casos.filter(c=>c.cliente===ALA).at(-1),eventos:()=>s.eventos.slice(desde)};
+}
+const registrar=async(x,primero)=>{
+  await x.dice(primero);
+  for(const m of ['sí','sí','sí, es correcta','sí, a crédito','sí, de acuerdo'])await x.dice(m);
+  return x.dice('sí, confirmo y registra el pedido');
+};
+
+test('Plan de 24 h: OP de clientes con cantidad exacta y hora fija; OP libres en los huecos de los 7 días siguientes',()=>{
+  const s=base();
+  const fijas=s.plan.filter(p=>p.estado==='PROGRAMADO'&&p.fija);
+  const deClientes=fijas.filter(p=>p.tipo==='PEDIDO'),libres=fijas.filter(p=>p.tipo==='LIBRE');
+  assert.ok(deClientes.length>=5,'hay OP reservadas para pedidos de clientes');
+  for(const p of deClientes){const c=capacidad(s,p);assert.equal(c.libre,0,`${p.id} no ofrece capacidad libre: está reservada`);assert.ok(Number.isFinite(p.inicioAbs),'tiene hora fija');}
+  assert.ok(libres.length>=10,'hay OP libres en los huecos');
+  assert.ok(libres.every(p=>p.fecha>HOY&&p.fecha<=sumarDias(HOY,PLAN24.diasLibres)),'las OP libres cubren los 7 días después de hoy (hoy no hay)');
+  for(const p of libres)assert.equal(capacidad(s,p).libre,p.cantidad,`${p.id}: toda su cantidad está libre`);
+  const fres=libres.filter(p=>p.producto==='PRD-003');
+  assert.equal(fres.length,1,'la fresca tiene una sola OP libre en la semana');
+  const mismoDia=libres.filter(p=>p.fecha===fres[0].fecha&&p.producto!=='PRD-003');
+  assert.ok(mismoDia.length===2&&mismoDia.every(p=>fres[0].cantidad<p.cantidad),'con menos cantidad que la UHT y la evaporada');
+  // En cada línea las OP no se pisan (dejan su limpieza CIP entre una y otra).
+  for(const l of ['L-UHT','L-EVA','L-FRE']){
+    const ops=fijas.filter(p=>p.linea===l).sort((a,b)=>a.inicioAbs-b.inicioAbs);
+    for(let i=1;i<ops.length;i++)assert.ok(ops[i].inicioAbs>=ops[i-1].inicioAbs+ops[i-1].horas*60,`${ops[i].id} empieza después de ${ops[i-1].id}`);
+  }
+});
+
+test('El stock disponible es el mismo a cualquier hora del día (la prueba con La Alameda da siempre igual)',()=>{
+  const ver=s=>['PRD-001','PRD-002','PRD-003'].map(p=>atp(s,p,s.hoy).disponible);
+  const a=base(1),b=base(18*60);
+  assert.deepEqual(ver(a),[250,300,90]);
+  assert.deepEqual(ver(b),[250,300,90]);
+});
+
+test('Cotización: Comercial pregunta a Almacén; lo que falta lo cubre una OP libre de Planeamiento y se le dice al cliente la fecha',async()=>{
+  const x=chat(base());
+  const t=await x.dice('Necesito 300 cajas de leche UHT para el lunes 14 de diciembre');
+  assert.match(t,/300 cajas de leche UHT el lun 14 dic \(250 listas en almacén y el resto de la producción del dom 13 dic\)/);
+  const tit=x.eventos().map(e=>`${e.agente}>${e.para||''} ${e.titulo}`);
+  assert.ok(tit.some(z=>/^A1>A4 Comercial pregunta a Almacén/.test(z)));
+  assert.ok(tit.some(z=>/^A4>A1 Almacén responde: hay 250 cajas de UHT; faltan 50/.test(z)));
+  assert.ok(tit.some(z=>/^A1>A2 Comercial pregunta a Planeamiento: ¿alguna OP libre cubre 50/.test(z)));
+  assert.ok(tit.some(z=>/^A2>A1 Planeamiento responde: OP-UHT-\d+ \(OP libre\) cubre 50 cajas/.test(z)));
+});
+
+test('Al registrar: la OP libre queda reservada a nombre de La Alameda, el stock baja y se reserva el camión',async()=>{
+  const x=chat(base());
+  const t=await registrar(x,'Necesito 300 cajas de leche UHT para el lunes 14 de diciembre');
+  assert.match(t,/Registré tu pedido/);
+  const s=x.s(),c=x.caso();
+  const op=s.plan.find(p=>(p.reservadaPara||[]).some(r=>r.caso===c.id));
+  assert.ok(op&&op.tipo==='LIBRE','la OP libre que cubre el faltante queda marcada');
+  assert.equal(op.reservadaPara[0].cajas,50);
+  assert.match(op.versiones.at(-1).cambio,/Reservada: 50 cajas para Distribuidora Mayorista La Alameda/);
+  assert.equal(atp(s,'PRD-001',s.hoy).disponible,0,'el stock de UHT pasa a 0');
+  assert.ok(c.entregas.every(e=>e.transporte?.vehiculo&&tms(s).viajes.some(v=>v.id===e.transporte.viaje&&v.paradas.some(q=>q.caso===c.id))),'el camión queda reservado al registrar');
+});
+
+test('Si el pedido pasa del stock y de las OP libres, se genera una OP nueva con otra fecha y se registra al aceptar',async()=>{
+  const x=chat(base());
+  const t=await x.dice('Necesito 2500 cajas de leche UHT para el lunes 14 de diciembre');
+  assert.match(t,/A\)/,'hay varias opciones de entrega');
+  assert.ok(x.eventos().some(e=>/propone una OP nueva/.test(e.titulo)));
+  assert.equal(x.s().plan.filter(p=>p.nueva24).length,0,'la OP nueva aún no existe: es solo una propuesta');
+  await x.dice('opción A');
+  for(const m of ['sí','sí, es correcta','sí, a crédito','sí, de acuerdo'])await x.dice(m);
+  const r=await x.dice('sí, confirmo y registra el pedido');
+  assert.match(r,/Registré tu pedido/);
+  const nuevas=x.s().plan.filter(p=>p.nueva24&&p.casoNuevo===x.caso().id);
+  assert.equal(nuevas.length,1,'una sola OP nueva para el pedido');
+  assert.equal(nuevas[0].tipo,'PEDIDO');
+  assert.ok(nuevas[0].fecha>sumarDias(HOY,PLAN24.diasLibres),'después de las OP ya programadas');
+});
+
+test('TMS: la fresca solo va refrigerada; se prefiere el camión que ya tiene pedidos y su entrega más cercana',()=>{
+  const s=base(),fecha='2026-12-14',c={id:'X',cliente:ALA};
+  const lin=[{producto:'PRD-003',cajas:40}];
+  const fr=elegirCamion(s,{fecha,parada:paradaDe(s,c,{n:1,lineas:lin},lin)});
+  assert.ok(fr.ok&&s.vehiculos.find(v=>v.id===fr.vehiculo).frio,'un camión refrigerado');
+  assert.ok(fr.descartes.some(d=>/sin refrigeración/.test(d.motivo)));
+  const sec=[{producto:'PRD-001',cajas:40}];
+  const r=elegirCamion(s,{fecha,parada:paradaDe(s,c,{n:1,lineas:sec},sec)});
+  assert.ok(r.ok);
+  if(r.tipo==='CONSOLIDA'){
+    assert.ok(Number.isFinite(r.distanciaKm));
+    for(const a of r.alternativas||[])assert.ok(a.distanciaKm>=r.distanciaKm,'gana la entrega más cercana a La Alameda');
+  }else assert.equal(r.tipo,'VACIO','si ninguno con pedidos puede, un camión sin pedidos');
+});
+
+test('Horario sin camión: se ofrece la hora más cercana; si el cliente insiste, se contrata un camión adicional',async()=>{
+  const x=chat(base());
+  await x.dice('Necesito 60 cajas de leche UHT para el lunes 14 de diciembre');
+  await x.dice('sí');
+  const t=await x.dice('entrégame de 17:00 a 18:00');
+  assert.match(t,/no tenemos un camión disponible\. Te podemos entregar de \d\d:\d\d a \d\d:\d\d ese mismo día/);
+  const t2=await x.dice('no, necesito de 17:00 a 18:00');
+  assert.match(t2,/contratamos un camión adicional/);
+  assert.deepEqual(x.caso().ventana,{desde:'17:00',hasta:'18:00'});
+  for(const m of ['sí, es correcta','sí, a crédito','sí, de acuerdo'])await x.dice(m);
+  await x.dice('sí, confirmo y registra el pedido');
+  assert.ok(x.eventos().some(e=>e.agente==='A5'&&/Contrata un (camión|conductor) externo \(gasto extra\)/.test(e.titulo)));
+});
+
+test('Ubicación exacta desde el mapa: Comercial pasa a Transporte dirección, coordenadas y enlace; con pedido, el TMS vuelve a elegir camión',async()=>{
+  const x=chat(base());
+  await registrar(x,'Necesito 60 cajas de leche UHT para el martes 15 de diciembre');
+  const t=await x.dice('📍 Ubicación de entrega: Av. Wiesse 1500, San Juan de Lurigancho, Lima',{direccion:'Av. Wiesse 1500, San Juan de Lurigancho, Lima',punto:[-11.972,-77.004]});
+  assert.match(t,/cambié el lugar de entrega de tu pedido/);
+  const c=x.caso();
+  assert.deepEqual(c.destino.punto,[-11.972,-77.004]);
+  assert.match(c.destino.mapa,/^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=-11\.972000,-77\.004000$/);
+  assert.ok(x.eventos().some(e=>e.agente==='A1'&&e.para==='A5'&&/ubicación exacta/.test(e.titulo)));
+  assert.ok(x.eventos().some(e=>e.agente==='A5'&&/(sigue en|pasa de) /.test(e.titulo)));
+  const v=tms(x.s()).viajes.find(z=>z.id===c.entregas[0].transporte.viaje);
+  assert.deepEqual(v.paradas.find(q=>q.caso===c.id).punto,[-11.972,-77.004],'el viaje va al punto exacto');
+  // Fuera de Lima no se acepta.
+  const r=await x.dice('📍 Ubicación de entrega: Av. Ejército 100, Arequipa',{direccion:'Av. Ejército 100, Arequipa',punto:[-16.39,-71.53]});
+  assert.match(r,/Lima Metropolitana o Callao/);
+});
+
+test('Crédito: recordatorio diario en los últimos días del plazo y abonos desde el chat hasta pagar todo',async()=>{
+  const s=base();
+  s.cxc.push({id:'F001-999001',caso:null,cliente:ALA,lineas:[],subtotal:847.46,igv:152.54,total:1000,emitida:sumarDias(s.hoy,-27),vence:sumarDias(s.hoy,3),cobrado:0,saldo:1000,estado:'PENDIENTE',entrega:null});
+  assert.equal(recordatoriosCobranza(s),true);
+  assert.match(chatDe(s,ALA).at(-1).texto,/Recordatorio de pago: tu factura F001-999001 vence el .+ \(en 3 días\)\. Saldo pendiente: S\/ 1,000\.00/);
+  assert.equal(recordatoriosCobranza(s),false,'uno por día');
+  avanzarReloj(s,1440);
+  assert.ok(chatDe(s,ALA).some(m=>/vence el .+ \(en 2 días\)/.test(m.texto)),'al día siguiente, otro recordatorio');
+  const x=chat(s);
+  const t=await x.dice('quiero abonar');
+  assert.match(t,/¿Cuánto deseas abonar\?/);
+  const t2=await x.dice('600');
+  assert.match(t2,/Registré tu abono de S\/ 600\.00: F001-999001 queda con saldo S\/ 400\.00/);
+  const t3=await x.dice('abono 400');
+  assert.match(t3,/quedó pagado por completo/);
+  assert.equal(x.s().cxc.find(f=>f.id==='F001-999001').estado,'PAGADA');
+});
+
+test('«Reiniciar» borra solo lo de La Alameda y deja lo demás donde iba; el reloj real reinicia todo al cambiar el día',async()=>{
+  const x=chat(base());
+  await registrar(x,'Necesito 60 cajas de leche UHT para el lunes 14 de diciembre');
+  const s=x.s();avanzarReloj(s,120);
+  const n=reiniciarAlameda(s,{hoy:HOY});
+  assert.equal(n.casos.filter(c=>c.cliente===ALA).length,0,'sin casos de La Alameda');
+  assert.equal(chatDe(n,ALA).length,0,'sin su chat');
+  assert.ok(!tms(n).viajes.some(v=>v.paradas.some(q=>q.cliente===ALA)),'sin sus viajes');
+  assert.deepEqual([n.hoy,n.min],[s.hoy,s.min],'el reloj sigue en la misma hora simulada');
+  const otros=z=>z.casos.filter(c=>c.cliente!==ALA).map(c=>`${c.id}:${(c.entregas||[]).map(e=>e.estado).join(',')}`).join(' ');
+  assert.equal(otros(n),otros(s),'los pedidos de los demás clientes quedan igual');
+  // Reinicio automático de medianoche (día real distinto): todo vuelve al escenario del nuevo día.
+  const vieja=structuredClone(s);vieja.base={...vieja.base,diaReal:'2026-12-01'};
+  const v=vigente(vieja);
+  assert.notEqual(v.base.diaReal,'2026-12-01');
+  assert.equal(v.casos.filter(c=>c.cliente===ALA).length,0);
+  assert.ok(v.reinicio?.motivo&&/medianoche/.test(v.reinicio.motivo));
+});

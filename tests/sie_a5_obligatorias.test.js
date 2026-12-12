@@ -300,7 +300,7 @@ test('18. Una incidencia que afecta a varios vehículos: la lluvia alcanza a los
   assert.equal(viajes(w).length,2,'dos viajes, cada uno con su vehículo');
   assert.notEqual(viajes(w)[0].vehiculo,viajes(w)[1].vehiculo);
   w.hastaHora(w.d(3),'08:40');
-  assert.ok(viajes(w).every(t=>['EN_CARGA','LISTO_SALIDA','EN_RUTA','EN_DESCARGA'].includes(t.estado)),'ambos están en curso');
+  assert.ok(viajes(w).every(t=>['EN_CARGA','LISTO_SALIDA','EN_RUTA','LLEGO_DESTINO','EN_DESCARGA','VERIFICACION'].includes(t.estado)),'ambos están en curso');
   const fin0=Object.fromEntries(viajes(w).map(t=>[t.id,t.plan.paradas.map(p=>p.fin)]));
   const inc=simularIncidencia(w.s,{tipo:'LLUVIA',actor:'prueba'});
   assert.match(inc.ubicacion.texto,/toda la red/,'la lluvia no tiene un punto: afecta a la red entera');
@@ -360,7 +360,7 @@ test('21. Sustitución de vehículo y transbordo: la carga cambia de camión una
 });
 
 test('22. Comunicación de retraso al cliente: solo cuando el atraso rompe su ventana, con una propuesta concreta',()=>{
-  const w=enRuta([{producto:'PRD-001',cajas:100}],{antes:x=>{x.s.clientes.find(k=>k.id===CLIENTE_A).ventana={desde:'08:00',hasta:'09:30'};}});
+  const w=enRuta([{producto:'PRD-001',cajas:100}],{antes:x=>{x.s.clientes.find(k=>k.id===CLIENTE_A).ventana={desde:'08:00',hasta:'09:15'};}});
   const t=viajes(w)[0];
   simularIncidencia(w.s,{tipo:'PERDIDA_GPS',viajeId:t.id,actor:'prueba'});   // no mueve la llegada
   assert.equal((w.caso().incidentes||[]).filter(i=>i.estado==='POR_CLIENTE').length,0,'si la hora de llegada no cambia, el cliente no recibe nada');
@@ -373,7 +373,7 @@ test('22. Comunicación de retraso al cliente: solo cuando el atraso rompe su ve
 });
 
 test('23. Aceptación o rechazo de la nueva ventana: aceptar mantiene la entrega, rechazar propone otra fecha',()=>{
-  const preparar=()=>enRuta([{producto:'PRD-001',cajas:100}],{antes:x=>{x.s.clientes.find(k=>k.id===CLIENTE_A).ventana={desde:'08:00',hasta:'09:30'};}});
+  const preparar=()=>enRuta([{producto:'PRD-001',cajas:100}],{antes:x=>{x.s.clientes.find(k=>k.id===CLIENTE_A).ventana={desde:'08:00',hasta:'09:15'};}});
   const a=preparar(),ta=viajes(a)[0];
   simularIncidencia(a.s,{tipo:'CIERRE_VIA',viajeId:ta.id,actor:'prueba'});
   const ia=a.caso().incidentes.find(i=>i.estado==='POR_CLIENTE');

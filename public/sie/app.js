@@ -8,6 +8,7 @@ import {visorDocumento,documentoImprimible} from './documentos.js';
 import {relevantes,VERBOS,nombreCliente} from './comun.js';
 import {hojaIncidencias} from './tms.js';
 import {recalcularReceta} from './abastecimiento.js';
+import {abrirMapaDireccion} from './mapa-direccion.js';
 
 const $=s=>document.querySelector(s);
 const el={barra:$('#barra'),cab:$('#cabecera'),main:$('#contenido'),chat:$('#chat'),hoja:$('#hoja')};
@@ -153,14 +154,14 @@ async function consultar(texto){
   S.ui.consulta=r.resultado;S.ui.tab={...(S.ui.tab||{}),agA0:'asistente'};pintarContenido();
 }
 
-async function conversar(texto){
+async function conversar(texto,extra={}){
   const mensaje=texto.trim();if(!mensaje||S.ocupado)return;
   ocupar(true);
   S.pendienteChat=mensaje;pintarChat();
   // Si el envío falla, el reintento del mismo texto reutiliza el identificador: el servidor no lo procesa dos veces.
   if(S.idemChat?.mensaje!==mensaje)S.idemChat={mensaje,id:uuid()};
   try{
-    const d=await pedir({accion:'chat',params:{mensaje,idem:S.idemChat.id},rol:rolVista()});
+    const d=await pedir({accion:'chat',params:{mensaje,idem:S.idemChat.id,...extra},rol:rolVista()});
     if(d.ok)S.idemChat=null;
     if(d.ok)aplicada(d);
     S.pendienteChat=null;
@@ -228,7 +229,7 @@ function pintarCabecera(){
       ${cli?'':`<button class="boton chico" data-evento="uno" ${v.reloj?.proximo?`title="Salta a ${fecha(v.reloj.proximo.fecha)} ${v.reloj.proximo.hora}: lo siguiente que ocurre"`:'disabled title="No hay nada programado"'}>${icono('jugar')}Próximo evento</button><button class="boton suave chico" data-evento="entrega" title="Corre evento por evento hasta que el último pedido confirmado queda entregado">Hasta la entrega</button><button class="boton suave chico" data-avanzar="hito" ${v.proximoHito?`title="Hasta el ${fecha(v.proximoHito)}"`:''}>Siguiente hito</button><button class="boton suave chico" data-puntos title="Guardar el estado y volver a él después">Puntos${v.puntos?.length?` <small>${v.puntos.length}</small>`:''}</button>`}</div>
     <button class="boton boton-chat" data-chat="${S.chatAbierto?'cerrar':'abrir'}" aria-expanded="${S.chatAbierto}">${icono('chat')}<span>Chat<span class="largo"> del cliente</span></span>${nuevos&&!S.chatAbierto?`<b class="contador">${nuevos}</b>`:''}</button>
     <div class="cab-sim"><span class="vivo" title="Se actualiza solo cada 4 segundos"><i></i>En vivo <small id="vivo-hora">${hora(Date.now()+S.offset)}</small></span>
-    <button class="boton suave chico" data-reiniciar title="Reinicio completo: borra toda la simulación y empieza de cero (chats, cotizaciones y pedidos)">Reinicio completo</button></div>`;
+    <button class="boton suave chico" data-reiniciar title="Borra solo el caso de La Alameda (chat, cotización, pedido, sus OP, viajes y pagos); el resto de la operación sigue igual">Reiniciar caso Alameda</button></div>`;
   void r;
 }
 
@@ -241,7 +242,7 @@ function mensajeChat(m,ultimo){
       ${m.porque?`<p>${esc(m.porque)}</p>`:''}
       ${eventos.length?`<ul>${eventos.map(e=>`<li><b>${e.agente}</b> ${esc(e.titulo)}</li>`).join('')}</ul>`:''}
       ${m.motor?`<p class="firma">${esc(m.motor)} el mensaje; las cifras salen de las reglas.</p>`:''}</details>`:''}
-    ${ultimo&&m.sugerencias?.length?`<div class="sugerencias">${m.sugerencias.map(s=>`<button data-decir="${esc(s)}">${esc(s)}</button>`).join('')}</div>`:''}
+    ${ultimo&&m.sugerencias?.length?`<div class="sugerencias">${m.sugerencias.map(s=>s.startsWith('📍')?`<button data-mapa-dir>${esc(s)}</button>`:`<button data-decir="${esc(s)}">${esc(s)}</button>`).join('')}</div>`:''}
   </li>`;
 }
 const NOMBRE_CONDICION={productos:'Productos',fecha:'Fecha',opcion:'Propuesta de entrega',horario:'Horario de recepción',direccion:'Dirección',pago:'Forma de pago',precio:'Precio',confirmacion_final:'Confirmación final'};
@@ -458,11 +459,11 @@ async function laboratorio(nombre,f){
 }
 
 function reiniciar(){
-  confirmar('Reinicio completo','Se borra TODA la simulación (los chats de todos los clientes, las cotizaciones y los pedidos) y empieza de cero. Para empezar solo un chat nuevo usa «Nueva conversación».','Reiniciar todo',async()=>{
+  confirmar('Reiniciar el caso de La Alameda','Se borra todo lo registrado para La Alameda: su chat, cotizaciones, pedido, las OP que se crearon o reservaron para ella, sus viajes, facturas y abonos. La producción, el almacén y los camiones de los demás clientes siguen exactamente donde iban, a la misma hora del reloj. (A medianoche, hora de Lima, todo se reinicia solo con el escenario del nuevo día.)','Reiniciar Alameda',async()=>{
     guardado.escribir(claveChat(S.v),'[]');
     S.ui={...S.ui,caso:null,etapa:'',genealogia:null,resumen:null,lab:{},filtroAgente:'',filtroNivel:'',filtroCaso:''};S.ultimo=null;S.vistosChat=0;S.diferida=null;
     const d=await accionar('reiniciar',{escenario:'libre'},'ejecutivo',{mensaje:false});
-    if(d.ok){avisar('Simulación reiniciada','bien');if(location.hash&&location.hash!=='#/'&&ruta().nombre!=='cliente'){S.ultimaInterna='#/';location.hash='#/';}}
+    if(d.ok){avisar('Caso de La Alameda reiniciado','bien');if(location.hash&&location.hash!=='#/'&&ruta().nombre!=='cliente'){S.ultimaInterna='#/';location.hash='#/';}}
   });
 }
 
@@ -495,6 +496,12 @@ document.addEventListener('click',async e=>{
   if(d.avanzar)return accionar('avanzar',d.avanzar==='dia'?{dias:1}:{},'sistema',{mensaje:false}).then(r=>r.ok&&avisar(`Hoy es ${fecha(S.v.hoy)} (${dplus(S.v.d0,S.v.hoy)})`,'info'));
   if(d.reloj)return accionar('reloj_estado',{corriendo:d.reloj==='iniciar'},'sistema',{mensaje:false});
   if(d.decir!==undefined){S.chatAbierto=true;pintarChat();pintarCabecera();return conversar(d.decir);}
+  if(d.mapaDir!==undefined){
+    // El cliente marca la ubicación exacta; Comercial recibe dirección, coordenadas y enlace de Google Maps y se los pasa a Transporte.
+    const u=await abrirMapaDireccion({inicial:S.v?.conversacion?.ubicacion||null});
+    if(u)return conversar(`📍 Ubicación de entrega: ${u.direccion} (${u.mapa})`,{ubicacion:{direccion:u.direccion,punto:u.punto}});
+    return;
+  }
   if(d.traza){
     const [tipo,...r]=d.traza.split(':'),id=r.join(':');
     const z=await pedir({accion:'traza',params:{tipo,id},rol:'ejecutivo'});
