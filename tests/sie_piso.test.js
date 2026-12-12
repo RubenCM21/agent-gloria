@@ -15,8 +15,8 @@ function enElPiso(cajas=100){
   w.hacer('nuevo_pedido',{lineas:[{producto:'PRD-001',cajas}],fecha:w.d(3),pago:'CONTADO'},'ejecutivo');
   w.hacer('aceptar_alternativa',{opcion:'A'},'cliente');
   w.hacer('enviar_solicitud',{},'cliente');
-  // Llegar a la víspera de la entrega (el piso prepara desde las 20:00) sin completar el trabajo a la fuerza: el reloj lo hace a su ritmo.
-  const r=ejecutar(w.s,{accion:'reloj_hasta',params:{fecha:w.d(2),hora:'20:01'},rol:'sistema'});w.s=r.estado;assert.ok(r.ok,r.error);
+  // Llegar a la víspera de la entrega (el piso prepara desde las 14:00) sin completar el trabajo a la fuerza: el reloj lo hace a su ritmo.
+  const r=ejecutar(w.s,{accion:'reloj_hasta',params:{fecha:w.d(2),hora:'14:01'},rol:'sistema'});w.s=r.estado;assert.ok(r.ok,r.error);
   return w;
 }
 const coherente=s=>{for(const l of s.lotes.filter(x=>!s.almacenes.find(a=>a.id===x.almacen)?.archivado))assert.equal(suma(s.wms.palets.filter(p=>p.lote===l.id),p=>p.cajas),l.cajas,`El lote ${l.id} y sus paletas deben coincidir`);};

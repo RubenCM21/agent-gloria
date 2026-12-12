@@ -89,10 +89,11 @@ test('Si el pedido pasa del stock y de las OP libres, se genera una OP nueva con
   for(const m of ['sí','sí, es correcta','sí, a crédito','sí, de acuerdo'])await x.dice(m);
   const r=await x.dice('sí, confirmo y registra el pedido');
   assert.match(r,/Registré tu pedido/);
-  const nuevas=x.s().plan.filter(p=>p.nueva24&&p.casoNuevo===x.caso().id);
-  assert.equal(nuevas.length,1,'una sola OP nueva para el pedido');
-  assert.equal(nuevas[0].tipo,'PEDIDO');
-  assert.ok(nuevas[0].fecha>sumarDias(HOY,PLAN24.diasLibres),'después de las OP ya programadas');
+  const s=x.s(),nuevas=s.plan.filter(p=>p.nueva24&&p.casoNuevo===x.caso().id);
+  assert.ok(nuevas.length>=1&&nuevas.every(p=>p.tipo==='PEDIDO'&&p.fecha>HOY),'OP nuevas a nombre del pedido, desde mañana');
+  assert.equal(new Set(nuevas.map(p=>`${p.linea}|${p.fecha}`)).size,nuevas.length,'una sola OP por día y línea (las partes del mismo día se juntan)');
+  for(const n of nuevas)for(const o of s.plan.filter(p=>p.linea===n.linea&&p.fecha===n.fecha&&p.id!==n.id&&p.estado==='PROGRAMADO'))
+    assert.ok(n.inicioAbs>=o.inicioAbs+o.horas*60,`${n.id} va después de ${o.id}: no mueve las OP ya programadas`);
 });
 
 test('TMS: la fresca solo va refrigerada; se prefiere el camión que ya tiene pedidos y su entrega más cercana',()=>{

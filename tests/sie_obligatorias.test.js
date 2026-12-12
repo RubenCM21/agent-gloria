@@ -172,8 +172,9 @@ test('O12. Pedido cubierto por stock y OP existentes: no crea producción nueva'
 
 test('O13. Pedido que requiere nueva producción: se calcula una propuesta con fecha, materiales y costo, sin tocar nada',()=>{
   const w=mundo('normal'),n=w.s.plan.length,compras=w.s.compras.length,stock=w.s.materiales.map(m=>m.stock),c=pedir(w,'PRD-003',500,6);
+  // 500 cajas de fresca no caben en un solo compartimento refrigerado: salen en varias entregas, cada una con su propuesta.
   const P=apsEstado(w.s).propuestas.filter(p=>p.estado==='PROPUESTA');
-  assert.equal(P.length,1);const p=P[0];
+  assert.ok(P.length>=1&&P.every(x=>x.caso===c.id));const p=P[0];
   assert.match(p.id,/^PROP-OP-\d{3}$/);assert.ok(p.cajas>0&&p.fechaEntrega&&p.costo>0&&p.materiales.length>=4);
   assert.equal(w.s.plan.length,n,'No hay OP firme');assert.equal(w.s.compras.length,compras,'No hay compras');
   assert.deepEqual(w.s.materiales.map(m=>m.stock),stock,'No consume materiales');
@@ -194,9 +195,9 @@ test('O15. Cotización aceptada: se revalida y la propuesta pasa a OP firme con 
   const w=mundo('normal');pedir(w,'PRD-003',500,6);
   w.hacer('aceptar_alternativa',{opcion:'ACOMPLETA'.slice(0,1)},'cliente');w.hacer('enviar_solicitud',{},'cliente');
   const conv=apsEstado(w.s).propuestas.filter(p=>p.estado==='CONVERTIDA');
-  assert.equal(conv.length,1);assert.ok(conv[0].ops.length>=1);
-  const ops=w.s.plan.filter(p=>conv[0].ops.includes(p.id));
-  assert.ok(ops.every(o=>o.tipo==='ADICIONAL'&&o.propuesta===conv[0].id&&o.estado==='PROGRAMADO'));
+  assert.ok(conv.length>=1&&conv.every(x=>x.ops.length>=1));
+  const ops=w.s.plan.filter(p=>conv.some(x=>x.ops.includes(p.id)));
+  assert.ok(ops.every(o=>o.tipo==='ADICIONAL'&&conv.some(x=>x.id===o.propuesta)&&o.estado==='PROGRAMADO'));
   const total=w.s.reservas.filter(r=>r.estado==='ACTIVA'&&ops.some(o=>o.id===r.plan)).reduce((t,r)=>t+r.cajas,0);
   assert.equal(total,ops.reduce((t,o)=>t+o.cantidad,0),'Lo fabricado queda comprometido con el pedido');
   assert.ok(w.s.eventos.some(e=>/es orden firme/.test(e.titulo)));
