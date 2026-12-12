@@ -184,3 +184,25 @@ test('«Reiniciar» borra solo lo de La Alameda y deja lo demás donde iba; el r
   assert.equal(v.casos.filter(c=>c.cliente===ALA).length,0);
   assert.ok(v.reinicio?.motivo&&/medianoche/.test(v.reinicio.motivo));
 });
+
+test('Ley de entregas: lunes a viernes 08:00–18:00, sábados 08:00–12:00; domingos y feriados no se entrega',async()=>{
+  const {horarioEntrega,esHabil,ventanaLegal}=await import('../lib/sie/base.js');
+  assert.deepEqual(horarioEntrega('2026-12-15'),{desde:'08:00',hasta:'18:00'});
+  assert.deepEqual(horarioEntrega('2026-12-19'),{desde:'08:00',hasta:'12:00'});
+  assert.equal(horarioEntrega('2026-12-20'),null,'domingo');
+  for(const f of ['2026-12-25','2027-01-01','2027-03-26','2027-07-28'])assert.equal(esHabil(f),false,`${f} es feriado`);
+  assert.deepEqual(ventanaLegal('2026-12-19',{desde:'09:00',hasta:'13:00'}),{desde:'09:00',hasta:'12:00'},'el sábado se recorta a las 12:00');
+  const x=chat(base());
+  assert.match(await x.dice('Necesito 100 cajas de UHT para el viernes 25 de diciembre'),/feriado \(Navidad\)/);
+  const y=chat(base());
+  await y.dice('Necesito 100 cajas de UHT para el sábado 19 de diciembre');await y.dice('sí');
+  assert.match(await y.dice('entrégame de 11:00 a 14:00'),/sábado|sáb 19 dic entregamos de 08:00 a 12:00/);
+  const z=chat(base());
+  await z.dice('Necesito 100 cajas de UHT para el martes 15 de diciembre');await z.dice('sí');
+  assert.match(await z.dice('entrégame de 06:00 a 09:00'),/entregamos de 08:00 a 18:00/);
+  // Ningún viaje programado de los próximos días sale de la ley.
+  const s=base();
+  for(const v of tms(s).viajes.filter(v=>v.fecha>HOY&&v.estado!=='CANCELADO'))for(const q of v.paradas){
+    const h=horarioEntrega(v.fecha);assert.ok(h&&q.ventana.desde>=h.desde&&q.ventana.hasta<=h.hasta,`${v.id} ${v.fecha} ${q.ventana.desde}-${q.ventana.hasta}`);
+  }
+});
