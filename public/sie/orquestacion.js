@@ -1,11 +1,11 @@
 // Centro de control empresarial del Orquestador (A0). Seis componentes más el asistente y la operación del pedido:
 // Estado general · Flujo empresarial · Procesos activos · Incidencias y soluciones · Decisiones · Historial y documentos.
 // Todo viene de v.torre (estado real). No hay animaciones de comunicación sin un traspaso real que las respalde.
-import {esc,soles,num,fecha,estado,tabla,sucesos} from './ui.js';
+import {esc,soles,num,fecha,estado,tabla,sucesos,medidor} from './ui.js';
 import {relevantes} from './comun.js';
 import {tabDocumentos} from './documentos.js';
 
-const TABS=[['general','Estado general'],['flujo','Flujo empresarial'],['procesos','Procesos activos'],['incidencias','Incidencias y soluciones'],['decisiones','Decisiones'],['historial','Historial y documentos'],['asistente','Asistente'],['operacion','Un pedido y sistemas']];
+const TABS=[['general','Estado general'],['pedidos','Pedidos en curso'],['flujo','Flujo empresarial'],['procesos','Procesos activos'],['incidencias','Incidencias y soluciones'],['decisiones','Decisiones'],['historial','Historial y documentos'],['asistente','Asistente'],['operacion','Un pedido y sistemas']];
 const nav=ui=>{const act=(ui.tab||{}).agA0||'general';
   return {act,html:`<nav class="pestanas" role="tablist" aria-label="Orquestador">${TABS.map(([k,t])=>`<button role="tab" data-tab="agA0:${k}" aria-selected="${k===act}">${esc(t)}</button>`).join('')}</nav>`};};
 const sec=(titulo,cuerpo,nota='')=>`<section><h2>${esc(titulo)}</h2>${nota?`<p class="nota-panel">${esc(nota)}</p>`:''}${cuerpo}</section>`;
@@ -76,6 +76,45 @@ function procesos(v,ui){
     ${sec(TIPOS.find(x=>x[0]===act)[1],tabla([{t:'Proceso'},{t:'Estado'},{t:'Detalle'},{t:'Fecha'},{t:'Monto',n:1},{t:''}],lista.map(p=>[esc(p.titulo)+(p.auto?' <span class="chip-sim">auto</span>':''),estado(p.estado),esc(p.detalle),fecha(p.fecha),p.monto===null||p.monto===undefined?'—':soles(p.monto),ver(p.tipo,p.id)]),{vacio:'Todavía no hay procesos de este tipo.'}),'Se muestran los 25 más recientes. Elige uno para ver su trazabilidad completa.')}`;
 }
 
+// ---------- Pedidos en curso: cada pedido, su fase, su avance, lo que sigue y cómo rinde ----------
+const FASES=['Cotización','Producción','Almacén','Despacho y ruta','Por cobrar','Cerrado'];
+const TONO={mal:'mal',aviso:'aviso',bien:'bien'},SALUD={mal:'Requiere atención',aviso:'Con observaciones',bien:'En curso normal'};
+const hm=t=>String(t||'').slice(11,16),dia=t=>String(t||'').slice(0,10);
+const ESTADO_ENT={PENDIENTE:'Pendiente',PROGRAMADA:'Programada',PREPARANDO:'En preparación',LISTA:'Lista para despacho',EN_RUTA:'En ruta',ENTREGADA:'Entregada',ENTREGA_PARCIAL:'Entrega parcial',RECHAZADA:'Rechazada'};
+// Registros del pedido agrupados por día, con la hora de cada uno.
+function bitacoraAgrupada(v,lista,vacio){
+  if(!lista.length)return `<p class="vacio">${esc(vacio)}</p>`;
+  const grupos=new Map();for(const e of lista)(grupos.get(e.fecha)||grupos.set(e.fecha,[]).get(e.fecha)).push(e);
+  const nombre=id=>v.agentes.find(a=>a.id===id)?.nombre||id;
+  return [...grupos].map(([f,es])=>`<section class="bit-dia"><h4>${fecha(f)} <small>${es.length} registro${es.length>1?'s':''}</small></h4><ol class="bit-lista">${es.map(e=>`<li class="n-${esc(e.nivel)}"><time>${e.min!=null?`${String(Math.floor(e.min/60)%24).padStart(2,'0')}:${String(e.min%60).padStart(2,'0')}`:'—'}</time><div><p><b title="${esc(nombre(e.agente))}">${esc(e.agente)}</b>${e.para?` → <b title="${esc(nombre(e.para))}">${esc(e.para)}</b>`:''} ${esc(e.titulo)}</p>${e.detalle?`<small>${esc(e.detalle)}</small>`:''}</div></li>`).join('')}</ol></section>`).join('');
+}
+function detallePedido(v,f){
+  const i=f.indicadores,ev=v.eventos.filter(e=>e.caso===f.caso).slice().reverse();
+  return `<section class="ped-detalle"><header><h3>${esc(f.pedido||f.caso)} <small>${esc(f.cliente)} · ${esc(f.caso)}</small></h3><div class="en-linea">${ver('pedido',f.caso,'Trazabilidad completa')}<button class="boton chico claro" data-ui="a0ped:${esc(f.caso)}">Cerrar</button></div></header>
+    ${cifras([['Fase',f.fase,`avance ${f.avance} %`,TONO[f.salud]],['Entregas',`${i.entregadas} de ${i.entregas}`,i.entregadas?`${i.aTiempo} a tiempo · ${i.completas} completas`:'aún ninguna recibida'],
+      ['Cajas',`${num(i.cajasEntregadas)} de ${num(i.cajasPedidas)}`,'recibidas / pedidas'],['Ciclo',i.ciclo!=null?`${i.ciclo} días`:'—','del pedido a la última entrega'],
+      ['Cobro',i.facturado?soles(i.saldo):'—',i.facturado?`saldo de ${soles(i.facturado)} facturado${i.vencida?' · vencido':''}`:(f.pago==='CREDITO'?'a crédito':'se factura al entregar'),i.vencida?'mal':'']])}
+    ${f.motivo?`<p class="maq-aviso mal">${esc(f.motivo)}.</p>`:''}
+    <div class="ped-cols"><div><h4>Recorrido del pedido</h4>${f.hitos.length?`<ol class="ped-hitos">${f.hitos.map(h=>`<li class="${h.hecho?'hecho':''}"><span class="punto"></span><div><b>${esc(h.paso)}</b> <small>${esc(dia(h.hora)===v.hoy?hm(h.hora):`${fecha(dia(h.hora))} ${hm(h.hora)}`)}</small><p>${esc(h.titulo)}</p></div></li>`).join('')}</ol>`:'<p class="vacio">Todavía es una cotización: el recorrido empieza al registrar el pedido.</p>'}</div>
+      <div><h4>Entregas</h4>${tabla([{t:'#'},{t:'Fecha'},{t:'Cajas',n:1},{t:'Estado'},{t:'Camión / guía'}],f.entregas.map(e=>[e.n,fecha(e.fecha),num(e.cajas),`${esc(ESTADO_ENT[e.estado]||e.estado)}${e.hora?`<br><small>recibida ${esc(e.hora)}${e.aTiempo===false?' · fuera de ventana':''}</small>`:''}`,`${esc(e.vehiculo||'—')}${e.guia?`<br><small>${esc(e.guia)}</small>`:''}`]),{vacio:'Sin entregas registradas.'})}
+        <h4>Bitácora del pedido</h4>${bitacoraAgrupada(v,ev,'Sin registros recientes de este pedido.')}</div></div></section>`;
+}
+function pedidos(v,ui){
+  const S=v.seguimiento;if(!S)return '<p class="vacio">Sin datos de seguimiento.</p>';
+  const k=S.kpi,fase=ui.a0fase||'',lista=S.filas.filter(f=>!fase||f.fase===fase),sel=S.filas.find(f=>f.caso===ui.a0ped);
+  return `${cifras([['Pedidos en curso',k.pedidos,`${k.cotizando} cotizaciones abiertas`],['Requieren atención',k.enRiesgo,k.enRiesgo?'atrasos, bloqueos o deuda vencida':'ninguno',k.enRiesgo?'mal':'bien'],
+      ['Entregas a tiempo',k.otif!=null?`${k.otif} %`:'—',k.entregadas?`de ${k.entregadas} entregas recibidas`:'aún sin entregas',k.otif!=null&&k.otif<90?'aviso':'bien'],
+      ['Entregas completas',k.completas!=null?`${k.completas} %`:'—',k.fillRate!=null?`fill rate ${k.fillRate} %`:''],['Ciclo promedio',k.ciclo!=null?`${k.ciclo} días`:'—','del pedido a la entrega'],['Por cobrar',soles(k.porCobrar),'de estos pedidos']])}
+    <div class="chips"><button class="chip ${fase?'':'sel'}" data-ui="a0fase:" data-fijo>Todas <small>${S.total}</small></button>${FASES.map(x=>`<button class="chip ${fase===x?'sel':''}" data-ui="a0fase:${esc(x)}" data-fijo aria-pressed="${fase===x}">${esc(x)} <small>${S.porFase[x]||0}</small></button>`).join('')}</div>
+    ${sel?detallePedido(v,sel):''}
+    ${sec(fase?`Pedidos en ${fase.toLowerCase()}`:'Todos los pedidos',tabla([{t:'Pedido'},{t:'Cliente'},{t:'Fase'},{t:'Avance'},{t:'Lo siguiente'},{t:'Entregas',n:1},{t:'Estado'}],
+      lista.map(f=>[`<button class="enlace-doc" data-ui="a0ped:${esc(f.caso)}">${esc(f.pedido||f.caso)}</button>${f.clienteId==='CLI-LA-001'?' <span class="chip-sim">prueba</span>':''}`,esc(f.cliente),esc(f.fase),
+        `<div class="op-avance">${medidor(f.avance,100,{etiqueta:`Avance ${f.avance} %`,tono:f.salud==='mal'?'mal':f.avance>=100?'bien':'info'})}<b>${f.avance} %</b></div>`,
+        f.siguiente?`${esc(f.siguiente.paso)}<br><small>${esc(dia(f.siguiente.hora)===v.hoy?hm(f.siguiente.hora):`${fecha(dia(f.siguiente.hora))} ${hm(f.siguiente.hora)}`)}</small>`:'—',
+        `${f.indicadores.entregadas}/${f.indicadores.entregas}`,estado(f.salud==='mal'?'RECHAZADA':f.salud==='aviso'?'EN_INSPECCION':'ACEPTADA',f.motivo||SALUD[f.salud])]),{vacio:'No hay pedidos en esta fase.'}),
+      'Elige un pedido para ver su recorrido (producción, almacén, despacho, ruta, entrega y cobro), sus entregas y su bitácora por día.')}`;
+}
+
 // ---------- 4. Incidencias y soluciones ----------
 function lineaEstados(i){
   const hechos=new Set(i.hitos.map(h=>h.estado)),orden=['DETECTADO','EN_EVALUACION','SOLUCION_SELECCIONADA','RECURSOS_COMPROMETIDOS','EN_EJECUCION','RESUELTO','CERRADO'];
@@ -138,6 +177,6 @@ function asistente(v,ui){
 
 export function panelOrquestacion(v,ui,operacion){
   const T=nav(ui);
-  const cuerpo={general:()=>general(v),flujo:()=>flujo(v,ui),procesos:()=>procesos(v,ui),incidencias:()=>incidencias(v,ui),decisiones:()=>decisiones(v),historial:()=>historial(v,ui),asistente:()=>asistente(v,ui),operacion:()=>operacion}[T.act]();
+  const cuerpo={general:()=>general(v),pedidos:()=>pedidos(v,ui),flujo:()=>flujo(v,ui),procesos:()=>procesos(v,ui),incidencias:()=>incidencias(v,ui),decisiones:()=>decisiones(v),historial:()=>historial(v,ui),asistente:()=>asistente(v,ui),operacion:()=>operacion}[T.act]();
   return `${T.html}${cuerpo}`;
 }

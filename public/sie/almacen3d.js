@@ -37,7 +37,8 @@ export function crearAlmacen3D(){
     <div class="e3d-sup"><div class="e3d-alm" role="tablist"></div><div class="e3d-filtro" role="group" aria-label="Filtrar por calidad"></div>
       <form class="e3d-buscar" role="search"><input type="search" placeholder="Lote, paleta o ubicación" aria-label="Buscar lote, paleta o ubicación" autocomplete="off"><button type="submit">Buscar</button></form></div>
     <div class="e3d-camaras" role="group" aria-label="Cámara"></div><div class="e3d-hora" aria-live="off"></div>
-    <div class="e3d-tip" hidden></div><aside class="e3d-ficha" hidden></aside><div class="e3d-pie"></div>`;
+    <div class="e3d-tip" hidden></div><aside class="e3d-ficha" hidden></aside><div class="e3d-pie"></div>
+    <aside class="e3d-personal" aria-label="Quién hace qué en el almacén"><button type="button" class="e3d-personal-t" data-personal aria-expanded="true">Personal en vivo</button><div class="e3d-flujo"></div><ul></ul></aside>`;
   const lienzo=el.querySelector('canvas'),tip=el.querySelector('.e3d-tip'),ficha=el.querySelector('.e3d-ficha'),horaEl=el.querySelector('.e3d-hora');
   let renderer;
   try{renderer=new THREE.WebGLRenderer({canvas:lienzo,antialias:true,powerPreference:'high-performance'});}
@@ -142,7 +143,7 @@ export function crearAlmacen3D(){
     return g;
   }
   function asegurarRecursos(){
-    const lista=E.A.wes.recursos.filter(r=>r.tipo!=='MUELLE'&&(r.almacen===E.almacen||(r.tipo==='OPERARIO')));
+    const lista=[...E.A.wes.recursos.filter(r=>r.tipo!=='MUELLE'&&(r.almacen===E.almacen||(r.tipo==='OPERARIO'))),ANALISTA];
     const ids=new Set(lista.map(r=>r.id));
     for(const [id,r] of E.rec)if(!ids.has(id)){dinamico.remove(r.g);E.rec.delete(id);}
     let k=0;
@@ -156,6 +157,35 @@ export function crearAlmacen3D(){
     }
     if(!E.operador||!E.rec.has(E.operador))E.operador=[...E.rec.values()].find(x=>x.r.tipo==='MONTACARGAS')?.r.id||null;
   }
+  // ---------- Puestos sin montacargas: packing, verificación, muelle, carga e inspección de Calidad ----------
+  // El servidor manda las tareas de piso con su hora; aquí se reparte a los operarios libres de su turno (los que no van en un equipo)
+  // y se los lleva caminando a su zona un poco antes de empezar. Solo dibuja: no cambia nada del WMS.
+  const ANALISTA={id:'CAL-01',tipo:'OPERARIO',nombre:'Analista de Calidad',virtual:true,turno:[420,1140]};
+  const CAMINA=2.5,NOMBRE_EST={PACKING:'Packing',VERIFICACION:'Verificación',MUELLE:'Preparación de muelle',CARGA:'Carga al camión',INSPECCION:'Inspección de Calidad'};
+  const zonaEst=tipo=>tipo==='INSPECCION'?'INSP':tipo==='PACKING'&&E.layout?.zonas?.PACKING?'PACKING':'DESPACHO';
+  function lugarEst(zona,k){
+    const z=E.layout?.zonas?.[zona];if(!z)return {x:4,z:20};
+    const cols=Math.max(1,Math.floor((z.w-1)/1.5));
+    return {x:z.x+1+(k%cols)*1.5,z:z.z+Math.min(z.d-0.8,1+Math.floor(k/cols)*1.4)};
+  }
+  const ocupado=(id,a)=>(E.montado.get(id)||[]).some(([i,o])=>a>=i-CAMINA&&a<o+CAMINA)||(E.lin.get(id)||[]).some(t=>a>=t.ini&&a<t.fin);
+  function asignar(a){
+    const m=new Map();if(!E.A)return E.asig=m;
+    const st=(E.A.estaciones||[]).filter(t=>t.almacen===E.almacen&&a>=t.ini-CAMINA&&a<t.fin);
+    const libres=[...E.rec.values()].filter(x=>x.r.tipo==='OPERARIO'&&!x.r.virtual&&enTurno(x.r,a)&&!ocupado(x.r.id,a)).sort((p,q)=>p.k-q.k);
+    const slot={};
+    for(const t of st)for(let i=0;i<t.personas&&libres.length;i++){const x=libres.shift(),zona=zonaEst(t.tipo);m.set(x.r.id,{t,zona,k:slot[zona]=(slot[zona]??-1)+1});}
+    const insp=E.A.lotes.filter(l=>l.almacen===E.almacen&&l.categoria==='INSPECCION');
+    if(insp.length&&enTurno(ANALISTA,a))m.set(ANALISTA.id,{t:{tipo:'INSPECCION',nombre:'Inspección de Calidad',ref:insp.map(l=>l.id).slice(0,2).join(', '),ini:-Infinity,fin:Infinity},zona:'INSP',k:0});
+    return E.asig=m;
+  }
+  function enEstacion(id,as,a){
+    const x=E.rec.get(id),dest=lugarEst(as.zona,as.k),r=x?.r,off=((x?.k||0)%4)*0.9;
+    const casa={x:(r?.pos?.x??2)+off,z:(r?.pos?.z??20)+Math.floor((x?.k||0)/4)*0.9};
+    if(a<as.t.ini){const u=Math.min(1,Math.max(0,(a-(as.t.ini-CAMINA))/CAMINA));
+      return {x:casa.x+(dest.x-casa.x)*u,z:casa.z+(dest.z-casa.z)*u,rot:Math.atan2(dest.x-casa.x,dest.z-casa.z),fase:'camina',est:as.t};}
+    return {x:dest.x,z:dest.z,rot:Math.PI,fase:'trabaja',est:as.t};
+  }
   const enTurno=(r,a)=>{if(!r.turno)return true;const m=((a%1440)+1440)%1440;return m>=r.turno[0]&&m<r.turno[1];};
   const reposo=(p,x)=>({x:p.x,z:p.z,rot:p.rot??0,fase:'reposo'});
   function finDe(t){const q=sobreRuta(t.rutaCarga,1),o=E.geo.pos(t.hacia);return {x:q.x,z:q.z,rot:o?hacia(q,o,q.rot):q.rot};}
@@ -168,6 +198,7 @@ export function crearAlmacen3D(){
   }
   // Dónde está un recurso a la hora simulada `a`, según las tareas que tiene programadas.
   function posRecurso(id,a){
+    const as=E.asig?.get(id);if(as)return enEstacion(id,as,a);
     const L=E.lin.get(id)||[],x=E.rec.get(id);let ult=null;
     for(const t of L){
       if(a<t.ini)return reposo(ult||{x:t.rutaVacio[0][0],z:t.rutaVacio[0][1],rot:Math.atan2(t.rutaVacio[1]?.[0]-t.rutaVacio[0][0]||0,t.rutaVacio[1]?.[1]-t.rutaVacio[0][1]||0)});
@@ -329,8 +360,8 @@ export function crearAlmacen3D(){
       const f=posRecurso(s.id,a),r=x.r;
       ficha.hidden=false;
       ficha.innerHTML=`<button class="e3d-x" aria-label="Cerrar">×</button><h3>${esc(r.nombre)}</h3><p class="e3d-sub">${esc(r.id)} · ${esc(r.tipo.toLowerCase())}</p>
-        <dl>${fila('Estado',f.fase==='reposo'?'Libre':{vacio:'Yendo a recoger',toma:'Tomando la paleta',carga:'Llevando la paleta',deja:'Dejando la paleta'}[f.fase]||'Libre')}
-        ${f.t?fila('Tarea',tarea_(f.t)):''}${f.t?fila('Paleta',esc(f.t.paleta||'—')):''}${r.bateria!=null?fila('Batería',`${Math.round(r.bateria)} %`):''}${r.turno?fila('Turno',`${hh(r.turno[0])}–${hh(r.turno[1])}`):''}
+        <dl>${fila('Estado',f.fase==='reposo'?'Libre':{vacio:'Yendo a recoger',toma:'Tomando la paleta',carga:'Llevando la paleta',deja:'Dejando la paleta',camina:'Caminando a su puesto',trabaja:'Trabajando en su puesto'}[f.fase]||'Libre')}
+        ${f.est?fila('Puesto',esc(`${NOMBRE_EST[f.est.tipo]||f.est.nombre}${f.est.ref?` · ${f.est.ref}`:''}`)):''}${f.t?fila('Tarea',tarea_(f.t)):''}${f.t?fila('Paleta',esc(f.t.paleta||'—')):''}${r.bateria!=null?fila('Batería',`${Math.round(r.bateria)} %`):''}${r.turno?fila('Turno',`${hh(r.turno[0])}–${hh(r.turno[1])}`):''}
         ${(r.noDisponible||[]).length?fila('No disponible',esc(r.noDisponible.map(n=>n.motivo||'incidencia').join(', '))):''}</dl>
         ${r.tipo!=='OPERARIO'?'<button class="e3d-acc" data-pov="1">Ver desde este equipo</button>':''}`;
     }else{
@@ -433,6 +464,50 @@ export function crearAlmacen3D(){
   function ajustar(){const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camara.aspect=w/h;camara.updateProjectionMatrix();}
   function ajustarControles(){ctrl.enableRotate=E.modo!=='top';}
   new ResizeObserver(ajustar).observe(el);
+  // Rótulo sobre cada persona que está en un puesto: qué hace y para qué pedido.
+  function marca(x,f){
+    const texto=x.g.visible&&f.est?`${NOMBRE_EST[f.est.tipo]||f.est.nombre}${f.est.ref?` · ${f.est.ref.split(' · ')[0]}`:''}`:'';
+    if(x.marcaTxt===texto)return;x.marcaTxt=texto;
+    if(x.marca){x.g.remove(x.marca);x.marca.material.map?.dispose();x.marca.material.dispose();x.marca=null;}
+    if(texto){x.marca=etiqueta(texto,{color:'#0f2763',tam:24,escala:0.014,fondo:'rgba(255,255,255,.95)'});x.marca.position.set(0,2.15,0);x.g.add(x.marca);}
+  }
+  // Panel «Personal en vivo»: cada persona y equipo con lo que está haciendo ahora, y el flujo de entrada a salida con cuántos trabajan en cada paso.
+  const panelP=el.querySelector('.e3d-personal'),listaP=panelP.querySelector('ul'),flujoP=panelP.querySelector('.e3d-flujo');
+  const PASO_TAREA={LLEGADA:'Recepción',RECEPCION_UBIC:'Recepción',UBICACION:'Ubicación',REUBICAR:'Ubicación',PICKING:'Picking',CARGA:'Carga',RECARGA:null};
+  const PASO_EST={PACKING:'Packing',VERIFICACION:'Verificación',MUELLE:'Carga',CARGA:'Carga',INSPECCION:'Calidad'};
+  const FLUJO=['Recepción','Calidad','Ubicación','Picking','Packing','Verificación','Carga'];
+  function queHace(x,f,a){
+    const r=x.r;
+    if(r.tipo==='OPERARIO'&&!enTurno(r,a))return ['Fuera de turno',null,'fuera'];
+    if(f.est)return [f.fase==='camina'?`Va a ${(NOMBRE_EST[f.est.tipo]||f.est.nombre).toLowerCase()}`:`${NOMBRE_EST[f.est.tipo]||f.est.nombre}${f.est.cajas?` · ${num(f.est.cajas)} cajas`:''}`,f.est.ref||null,PASO_EST[f.est.tipo]];
+    if(r.tipo==='OPERARIO'){const eq=[...E.lin.entries()].find(([,L])=>L.some(t=>t.operario===r.id&&a>=t.ini&&a<t.fin));if(eq)return [`Maneja ${E.rec.get(eq[0])?.r.nombre||eq[0]}`,null,null];return ['Libre, en espera',null,'libre'];}
+    if(f.t){const fase={vacio:'va a recoger',toma:'toma la paleta',carga:'lleva la paleta',deja:'deja la paleta'}[f.fase]||'';return [`${(f.t.tipo||'').toLowerCase().replace('_',' ')}: ${fase}`,`${f.t.paleta||''} ${f.t.desde||''} → ${f.t.hacia||''}`.trim(),PASO_TAREA[f.t.tipo]];}
+    return [r.bateria!=null&&r.bateria<25?'Cargando batería':'Libre',null,'libre'];
+  }
+  function pintarPersonal(a){
+    if(panelP.classList.contains('plegado'))return;
+    const cuenta={},filas=[],libres=[],fuera=[];
+    for(const [id,x] of E.rec){
+      const f=x.f||posRecurso(id,a),[que,det,paso]=queHace(x,f,a);
+      if(paso&&FLUJO.includes(paso))cuenta[paso]=(cuenta[paso]||0)+1;
+      if(x.r.virtual&&!f.est)continue;
+      if(paso==='libre'&&!(E.sel?.tipo==='rec'&&E.sel.id===id)){libres.push(`<button type="button" data-rec-ver="${esc(id)}">${esc(x.r.nombre)}</button>`);continue;}
+      if(paso==='fuera'){fuera.push(x.r.nombre);continue;}
+      filas.push(`<li class="${paso==='fuera'?'fuera':paso==='libre'?'libre':'activo'}${E.sel?.tipo==='rec'&&E.sel.id===id?' sel':''}"><button type="button" data-rec-ver="${esc(id)}"><b>${esc(x.r.nombre)}</b><span>${esc(que)}</span>${det?`<small>${esc(det)}</small>`:''}</button></li>`);
+    }
+    if(!filas.length)filas.push('<li class="nada">Nadie trabajando en este momento.</li>');
+    if(libres.length)filas.push(`<li class="resto"><b>Libres:</b> ${libres.join(', ')}</li>`);
+    if(fuera.length)filas.push(`<li class="resto"><b>Fuera de turno:</b> ${fuera.length} operario${fuera.length>1?'s':''}</li>`);
+    const h=filas.join('')+FLUJO.map(p=>cuenta[p]||0).join();
+    if(h===E.huellaP)return;E.huellaP=h;
+    flujoP.innerHTML=FLUJO.map((p,i)=>`${i?'<i>→</i>':''}<span class="${cuenta[p]?'act':''}">${p}${cuenta[p]?` <b>${cuenta[p]}</b>`:''}</span>`).join('');
+    listaP.innerHTML=filas.join('');
+  }
+  panelP.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;e.stopPropagation();
+    if('personal' in b.dataset){const p=panelP.classList.toggle('plegado');b.setAttribute('aria-expanded',String(!p));E.huellaP='';return;}
+    if(b.dataset.recVer){seleccionar({tipo:'rec',id:b.dataset.recVer},true);E.seguir=true;huellaCtrl='';controles();E.huellaP='';}
+  });
   let ult=0,pulso=0;
   function cuadro(ts){
     if(!E.activo)return;requestAnimationFrame(cuadro);
@@ -441,13 +516,15 @@ export function crearAlmacen3D(){
     const a=simAbs();
     // Paletas que se están moviendo (solo esas se recalculan cada cuadro).
     if(E.tpp.size)colocar(a);
-    let moviendo=null;
+    let moviendo=null;asignar(a);
     for(const [id,x] of E.rec){
       const f=posRecurso(id,a),pers=x.r.tipo==='OPERARIO';
       const monta=pers&&(E.montado.get(id)||[]).some(([i,o])=>a>=i&&a<o);
       x.g.visible=!(pers&&(!enTurno(x.r,a)||monta))&&!(E.modo==='operador'&&id===E.operador);
       x.g.position.set(f.x,0,f.z);
-      let d=angDif(x.rot,f.rot);x.rot+=d*Math.min(1,dt*10);x.g.rotation.y=x.rot;
+      let d=angDif(x.rot,f.rot);x.rot+=d*Math.min(1,dt*10);x.g.rotation.y=x.rot+(f.fase==='trabaja'?Math.sin(pulso*2.2+x.k)*0.45:0);
+      if(pers)x.g.position.y=f.fase==='camina'?Math.abs(Math.sin(pulso*9))*0.06:0;
+      marca(x,f);
       const horq=x.g.userData.horq;if(horq&&!pers){const sube=f.fase==='carga'||(f.fase==='deja'&&f.u<0.5)||(f.fase==='toma'&&f.u>0.5);horq.position.y=(x.r.tipo==='TRANSPALETA'?0:0.12)+(sube?0.22:0);}
       x.f=f;if(!moviendo&&f.fase&&f.fase!=='reposo'&&!pers)moviendo=id;
     }
@@ -463,7 +540,7 @@ export function crearAlmacen3D(){
     }
     if(ts-E.ultTxt>400){E.ultTxt=ts;const d0=E.v?.d0,dia=Math.floor(a/1440);
       horaEl.innerHTML=d0?`<b>${hh(((a%1440)+1440)%1440)}</b> ${dd(isoMas(d0,dia))} <small>${E.v.reloj?.corriendo?`×${E.v.reloj.vel||60}`:'en pausa'}</small>`:'';
-      if(E.sel?.tipo==='rec')ficharSel();}
+      if(E.sel?.tipo==='rec')ficharSel();pintarPersonal(a);}
     renderer.render(escena,camara);
   }
 

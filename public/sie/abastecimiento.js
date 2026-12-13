@@ -3,8 +3,9 @@
 import {esc,soles,num,fecha,icono,estado,tabla,medidor,barra} from './ui.js';
 import {f} from './comun.js';
 
-const TABS=[['insumos','Insumos'],['recetas','Recetas'],['acopio','Acopio de leche'],['compras','Compras y contrataciones']];
-const nav=ui=>{const act=(ui.tab||{}).a3||'insumos';
+// La leche cruda no se muestra aquí (son muchos acopios al día): su compra a los ganaderos se registra en Finanzas.
+const TABS=[['vivo','En vivo'],['insumos','Insumos'],['compras','Órdenes de compra'],['recetas','Recetas']];
+const nav=ui=>{const act=TABS.some(t=>t[0]===(ui.tab||{}).a3)?ui.tab.a3:'vivo';
   return {act,html:`<nav class="pestanas" role="tablist" aria-label="Abastecimiento">${TABS.map(([k,t])=>`<button role="tab" data-tab="a3:${k}" aria-selected="${k===act}">${esc(t)}</button>`).join('')}</nav>`};};
 const sec=(titulo,cuerpo,nota='')=>`<section><h2>${esc(titulo)}</h2>${nota?`<p class="nota-panel">${esc(nota)}</p>`:''}${cuerpo}</section>`;
 const cifras=lista=>`<dl class="cifras chicas">${lista.map(([t,val,nota,tono])=>`<div class="${tono||''}"><dt>${esc(t)}</dt><dd>${esc(val)}</dd>${nota?`<p>${esc(nota)}</p>`:''}</div>`).join('')}</dl>`;
@@ -12,6 +13,27 @@ const ALERTA={BLOQUEADO:['BLOQUEADA','Bloqueado'],FALTA:['PENDIENTE','Falta repo
 const ESTADO_LOTE={APTO:'Apto',EN_EVALUACION:'En evaluación',BLOQUEADO:'Bloqueado',RECHAZADO:'Rechazado'};
 const sel=(ui,k)=>ui[k]||'';
 const botonUi=(k,val,texto,activo)=>`<button type="button" class="boton chico ${activo?'':'claro'}" data-ui="${k}:${esc(val)}" aria-pressed="${!!activo}">${texto}</button>`;
+
+// ---------- 0. En vivo: cada OC desde el proveedor hasta la línea de producción ----------
+function tarjetaOC(v,o){
+  const pasos=v.a3.enVivo.etapas.map((t,i)=>`<li class="${i<o.etapa?'hecho':i===o.etapa?'actual':''}"><span></span>${esc(t)}</li>`).join('');
+  const camino=o.etapa<=1?`<div class="oc-ruta" aria-label="Avance del envío ${o.avance} %"><span class="oc-origen">${esc(o.proveedor)}</span><div class="oc-pista"><i style="width:${o.avance}%"></i><b class="oc-camion" style="left:${o.avance}%">🚚</b></div><span class="oc-destino">Planta Huachipa</span></div>
+      <p class="nota">${o.etapa===0?'Espera autorización de Gerencia para salir.':`Llega ${esc(fecha(o.eta))} a las ${esc(o.llega)}${o.faltaMin!=null&&o.faltaMin<1440?` · faltan ${o.faltaMin>=60?`${Math.floor(o.faltaMin/60)} h `:''}${o.faltaMin%60} min`:''}.`}</p>`
+    :o.etapa===2?`<div class="oc-insp">${medidor(o.lote.pct,100,{etiqueta:`Inspección ${o.lote.pct} %`,tono:'aviso'})}<p class="nota">Recibida en el andén ${esc(o.lote.recibido.slice(11))} · lote ${esc(o.lote.id)} · Calidad la libera a las ${esc(o.lote.hasta)}. No se usa mientras está en evaluación.</p></div>`
+    :`<p class="nota">${o.lote?`Lote ${esc(o.lote.id)} ${o.lote.estado==='APTO'?'apto':esc(o.lote.estado.toLowerCase())} desde las ${esc(o.lote.hasta)}. `:''}${o.usos.length?`Ya entró a producción: ${o.usos.map(u=>`${esc(u.op)} (${num(u.cantidad)} ${esc(o.unidad)}, ${esc(u.hora)})`).join(', ')}.`:''}</p>`;
+  return `<article class="oc-viva e${o.etapa}"><header><strong>${esc(o.id)}</strong> <span>${esc(o.nombre)}</span><small>${num(o.cantidad)} ${esc(o.unidad)} · ${esc(o.proveedor)}</small>${o.urgencia==='URGENTE'?'<span class="estado aviso">urgente</span>':''}</header>
+    <ol class="oc-pasos">${pasos}</ol>${camino}
+    ${o.proximas.length?`<p class="oc-uso">Abastece a ${o.proximas.map(p=>`<b>${esc(p.op)}</b> ${esc(fecha(p.fecha))}${p.hora?` ${esc(p.hora)}`:''}`).join(' · ')}</p>`:''}</article>`;
+}
+function vivo(v,ui){
+  const V=v.a3.enVivo,fase=ui.a3etapa===''||ui.a3etapa===undefined?null:Number(ui.a3etapa),lista=V.ocs.filter(o=>fase===null||o.etapa===fase);
+  const sub=['esperan a Gerencia',`${V.hoy} llegan hoy`,'Calidad las revisa al recibir','listas para producción','consumidas por una OP'];
+  return `
+    <ol class="oc-flujo">${V.etapas.map((t,i)=>`<li><button type="button" data-ui="a3etapa:${i}" class="${fase===i?'sel':''}" aria-pressed="${fase===i}"><b>${V.porEtapa[i]}</b>${esc(t)}<small>${esc(sub[i])}</small></button></li>`).join('')}</ol>
+    ${fase!==null?`<p class="nota">Mostrando: ${esc(V.etapas[fase])}. <button type="button" class="boton chico claro" data-ui="a3etapa:${fase}">Ver todas</button></p>`:''}
+    ${V.enLinea.length?sec('Consumiendo ahora en la línea',`<div class="oc-linea">${V.enLinea.map(x=>`<article><strong>${esc(x.op)}</strong> <small>${esc(x.producto)}</small><ul>${x.materiales.map(m=>`<li>${esc(m.nombre)} <b>${num(m.cantidad)} ${esc(m.unidad)}</b></li>`).join('')}</ul></article>`).join('')}</div>`,'Lo que cada orden en curso ya tomó del almacén de insumos.'):''}
+    ${sec('Órdenes de compra en vivo',lista.length?`<div class="oc-lista">${lista.map(o=>tarjetaOC(v,o)).join('')}</div>`:'<p class="vacio">No hay órdenes en esta etapa.</p>',`Hora de la planta ${V.ahora}. Cada proveedor entrega entre las 06:00 y las 07:15; Calidad inspecciona y el material queda apto antes de que arranque la producción.`)}`;
+}
 
 // ---------- 1. Insumos ----------
 function ficha(v,i){
@@ -74,7 +96,7 @@ function compras(v,ui){
   return `${sec('En curso y próximas',tabla([{t:'Tipo'},{t:'Código'},{t:'Proveedor'},{t:'Qué'},{t:'Cantidad',n:1},{t:'Costo',n:1},{t:'Llega'},{t:'Estado'}],
       lista.map(c=>[c.tipo==='COMPRA'?'Compra':'Servicio externo',`<strong>${esc(c.id)}</strong>${c.urgencia==='URGENTE'?' <span class="estado aviso">urgente</span>':''}`,esc(c.proveedor),esc(c.recurso),`${num(c.cantidad)} <small>${esc(c.unidad||'')}</small>`,soles(c.costo),f(v,c.fecha),estado(c.estado)]),
       {vacio:'No hay compras ni contrataciones en curso. Abastecimiento repone solo cuando el stock proyectado baja del punto de reorden.'}),'Las compras cerradas y los servicios terminados están en «Historial y documentos».')}
-    <section><h2>Proponer una compra</h2><form data-forma="proponer_compra" class="en-linea"><label>Material<select name="material">${v.materiales.map(m=>`<option value="${m.id}">${esc(m.nombre)}</option>`).join('')}</select></label><label>Cantidad<input type="number" name="cantidad" min="1" value="1000"></label><button class="boton">Proponer</button></form>
+    <section><h2>Proponer una compra</h2><form data-forma="proponer_compra" class="en-linea"><label>Material<select name="material">${v.materiales.filter(m=>m.id!=='MAT-LECHE').map(m=>`<option value="${m.id}">${esc(m.nombre)}</option>`).join('')}</select></label><label>Cantidad<input type="number" name="cantidad" min="1" value="1000"></label><button class="boton">Proponer</button></form>
       <p class="nota">Abastecimiento compara proveedores (precio, plazo, calidad, cumplimiento y capacidad), divide el pedido si hace falta y lo envía solo.</p></section>
     ${v.a3.historial.length?`<details class="verif"><summary>Compras y servicios cerrados (${v.a3.historial.length})</summary>${tabla([{t:'Tipo'},{t:'Código'},{t:'Proveedor'},{t:'Qué'},{t:'Cantidad',n:1},{t:'Costo',n:1},{t:'Estado'}],v.a3.historial.slice(0,12).map(c=>[c.tipo==='COMPRA'?'Compra':'Servicio',esc(c.id),esc(c.proveedor),esc(c.recurso||'—'),num(c.cantidad||0),soles(c.costo||0),estado(c.estado)]))}</details>`:''}
     <details class="verif"><summary>Servicios externos disponibles (${a.externos.catalogo.length})</summary>${tabla([{t:'Servicio'},{t:'Proveedor'},{t:'Libres',n:1},{t:'Llega en'},{t:'Tarifa'}],a.externos.catalogo.map(c=>[esc(c.nombre),esc(c.proveedor.replace(/ \(ficticio[^)]*\)/,'')),`${c.libres} de ${c.capacidad}`,esc(c.movilizacion),`${soles(c.precio)} por ${esc(c.unidadTarifa)}`]))}</details>`;
@@ -82,7 +104,7 @@ function compras(v,ui){
 
 export function panelAbastecimiento(v,ui){
   const n=nav(ui);
-  return `${n.html}${{insumos,recetas,acopio,compras}[n.act](v,ui)}`;
+  return `${n.html}${{vivo,insumos,recetas,compras}[n.act](v,ui)}`;
 }
 
 // La receta se recalcula en la pantalla al cambiar las cajas: son multiplicaciones sobre cantidades que ya llegaron, no una decisión.
@@ -95,4 +117,4 @@ export function recalcularReceta(raiz){
     tr.querySelector('[data-pc=estado]').innerHTML=falta?`<span class="estado mal">Faltan ${falta.toLocaleString('es-PE')}</span>`:'<span class="estado bien">Cubierto</span>';
   }
 }
-void icono;void barra;
+void icono;void barra;void acopio;

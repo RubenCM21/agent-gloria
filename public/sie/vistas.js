@@ -116,16 +116,39 @@ export function indicadores(v,ui){
 }
 
 // ---------- Bitácora y guía ----------
+// La bitácora se lee por pedido (cada uno con sus registros separados por día) o por fecha (cada día con el pedido de cada registro).
+const hEv=e=>e.min!=null?`${String(Math.floor(e.min/60)%24).padStart(2,'0')}:${String(e.min%60).padStart(2,'0')}`:'';
+function filaEv(v,e,{conPedido=false,pedidoDe}={}){
+  const nom=id=>v.agentes.find(a=>a.id===id)?.nombre||id;
+  return `<li class="n-${esc(e.nivel)}"><time>${esc(hEv(e)||'—')}</time><div><p>${conPedido&&e.caso?`<button class="chip-ped" data-ui="filtroCaso:${esc(e.caso)}" data-fijo>${esc(pedidoDe(e.caso))}</button> `:''}<b title="${esc(nom(e.agente))}">${esc(e.agente)}</b>${e.para?` → <b title="${esc(nom(e.para))}">${esc(e.para)}</b>`:''} ${esc(e.titulo)}</p>${e.detalle?`<small>${esc(e.detalle)}</small>`:''}${e.regla?`<small class="regla">Regla: ${esc(e.regla)}</small>`:''}</div></li>`;
+}
+function porDia(v,lista,op){
+  const g=new Map();for(const e of lista)(g.get(e.fecha)||g.set(e.fecha,[]).get(e.fecha)).push(e);
+  return [...g].map(([f,es])=>`<section class="bit-dia"><h4>${fecha(f)} <small>${dplus(v.d0,f)} · ${es.length} registro${es.length>1?'s':''}</small></h4><ol class="bit-lista">${es.map(e=>filaEv(v,e,op)).join('')}</ol></section>`).join('');
+}
 export function bitacora(v,ui){
-  const fAg=ui.filtroAgente||'',fNiv=ui.filtroNivel||'',fCaso=ui.filtroCaso||'';
+  const fAg=ui.filtroAgente||'',fNiv=ui.filtroNivel||'',fCaso=ui.filtroCaso||'',modo=ui.bitModo||'pedido';
   const lista=v.eventos.filter(e=>(!fAg||e.agente===fAg||e.para===fAg)&&(!fNiv||e.nivel===fNiv)&&(!fCaso||e.caso===fCaso)).slice().reverse();
+  const casos=new Map(v.casos.map(c=>[c.id,c]));
+  const pedidoDe=id=>casos.get(id)?.pedido?.id||id;
   const opcion=(val,t,sel)=>`<option value="${esc(val)}" ${val===sel?'selected':''}>${esc(t)}</option>`;
+  let cuerpo;
+  if(!lista.length)cuerpo='<p class="vacio">No hay registros con ese filtro.</p>';
+  else if(modo==='fecha')cuerpo=porDia(v,lista,{conPedido:true,pedidoDe});
+  else{
+    const g=new Map();for(const e of lista){const k=e.caso||'';(g.get(k)||g.set(k,[]).get(k)).push(e);}
+    const claves=[...g.keys()].sort((a,b)=>(a===''?1:0)-(b===''?1:0));
+    cuerpo=claves.map((k,i)=>{const es=g.get(k),c=casos.get(k),ult=es[0];
+      const titulo=k?`${pedidoDe(k)}${c?.pedido?` <small>${esc(k)}</small>`:' <small>cotización</small>'}`:'Operación general <small>sin pedido</small>';
+      return `<details class="bit-ped" ${i===0||fCaso?'open':''}><summary><strong>${titulo}</strong><span>${k&&c?esc(nombreCliente(v,c.cliente)):''}</span><span class="n">${es.length} registro${es.length>1?'s':''} · último ${fecha(ult.fecha)} ${esc(hEv(ult))}</span></summary>${porDia(v,es,{})}</details>`;}).join('');
+  }
   return `<h1>Bitácora</h1>
-    <div class="filtros"><label>Agente<select data-filtro="filtroAgente">${opcion('','Todos',fAg)}${v.agentes.map(a=>opcion(a.id,`${a.id} ${a.nombre}`,fAg)).join('')}</select></label>
+    <div class="filtros"><div class="segmentado" role="group" aria-label="Ordenar"><button class="${modo==='pedido'?'sel':''}" data-ui="bitModo:pedido" data-fijo aria-pressed="${modo==='pedido'}">Por pedido</button><button class="${modo==='fecha'?'sel':''}" data-ui="bitModo:fecha" data-fijo aria-pressed="${modo==='fecha'}">Por fecha</button></div>
+      <label>Pedido<select data-filtro="filtroCaso">${opcion('','Todos',fCaso)}${v.casos.slice().reverse().map(c=>opcion(c.id,`${c.pedido?.id||c.id} · ${nombreCliente(v,c.cliente)}`,fCaso)).join('')}</select></label>
+      <label>Agente<select data-filtro="filtroAgente">${opcion('','Todos',fAg)}${v.agentes.map(a=>opcion(a.id,`${a.id} ${a.nombre}`,fAg)).join('')}</select></label>
       <label>Tipo<select data-filtro="filtroNivel">${opcion('','Todos',fNiv)}${Object.entries(NIVELES).map(([k,t])=>opcion(k,t,fNiv)).join('')}</select></label>
-      <label>Caso<select data-filtro="filtroCaso">${opcion('','Todos',fCaso)}${v.casos.map(c=>opcion(c.id,c.id,fCaso)).join('')}</select></label>
       <button class="boton suave" data-exportar>Descargar evidencia (JSON)</button></div>
-    <p class="nota">${lista.length} registros.</p>${sucesos(lista,v.agentes,'No hay registros con ese filtro.')}`;
+    <p class="nota">${lista.length} registros${modo==='pedido'?', agrupados por pedido y separados por día':', del más reciente al más antiguo'}. Se muestran los 500 más recientes; la trazabilidad completa de un pedido está en Orquestador → Pedidos en curso.</p>${cuerpo}`;
 }
 
 export function guia(v){
